@@ -19,8 +19,8 @@
   --discret: #615972;
   --fort: #3f5126;
   --sur-fort: #ffffff;
-  --plus: #6500ec;
-  --sur-plus: #ffffff;
+  --principal: #6500ec;       /* le « + » et les boutons principaux */
+  --sur-principal: #ffffff;
   --puce: #ebe4fa;
   --onglet-actif: #eae3fa;
   --vert-clair: #e7f2c4;
@@ -47,7 +47,6 @@
   --h-barre: 80px;
   --h-onglet: 53px;
   --taille-icone: 24px;
-  --taille-case: 24px;
   --largeur-grille: 6.5rem;
   --trait-fin: 1px;
   --trait-fort: 3px;

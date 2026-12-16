@@ -14,7 +14,27 @@ test('Aucune couleur, aucun rayon, aucune taille en dur hors de la feuille de va
   assert.deepEqual(style.match(/#[0-9a-f]{3,8}\b(?![^{}]*\{)|\b(rgb|hsl)a?\(/gi) ?? [], []);
   assert.deepEqual(style.match(/\d*\.?\d+(px|rem|em|pt)\b/g) ?? [], []);
   assert.doesNotMatch(page, /<style|\sstyle=/);
-  for (const f of scripts) assert.doesNotMatch(lire(`app/${f}`), /\.style\b|style:|'#[0-9a-f]{3,8}'/i, f);
+  // Seule exception : la couleur donnée au système, où une variable est impossible.
+  const fond = lire('app/theme.css').match(/--fond: (#[0-9a-f]{6});/)[1];
+  assert.ok(page.includes(`<meta name="theme-color" content="${fond}">`));
+  assert.equal(JSON.parse(lire('manifest.webmanifest')).theme_color, fond);
+  const couleur = /#[0-9a-f]{6}\b|#[0-9a-f]{3}\b(?![\w/-])|\b(rgb|hsl)a?\(/i;
+  assert.doesNotMatch(page.replace(/<meta name="theme-color"[^>]*>/, ''), couleur, 'index.html');
+  for (const f of scripts) {
+    assert.doesNotMatch(lire(`app/${f}`), couleur, f);
+    assert.doesNotMatch(lire(`app/${f}`), /\.style\b|style:/, f);
+  }
+});
+
+test('Le « + » et les boutons principaux partagent le même violet, réglé dans theme.css.', () => {
+  const style = lire('app/style.css');
+  for (const regle of ['#plus', '.bouton.principal']) {
+    assert.ok(style.includes(`${regle} { background: var(--principal); color: var(--sur-principal); }`), regle);
+  }
+});
+
+test('Sur l\'appli installée, la page prend toute la hauteur de l\'écran.', () => {
+  assert.match(lire('app/style.css'), /@media \(display-mode: standalone\) \{\s*body \{ bottom: auto; height: 100vh; \}/);
 });
 
 test('La barre du bas a quatre onglets, chacun avec une icône dessinée et un libellé.', () => {

@@ -74,7 +74,7 @@ function liste(donnees) {
 function formulaireAjout() {
   const nom = el('input', { type: 'text', autocomplete: 'off', required: true });
   const coefficient = el('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off' });
-  const zones = ZONES.map((zone) => el('input', { type: 'checkbox', value: zone }));
+  const zones = ZONES.map((zone) => el('input', { type: 'checkbox', class: 'cache', value: zone }));
   const reference = el('p');
   const blocCoefficient = champ('Coefficient (facultatif : sans lui, pas de suggestion de poids)', coefficient);
   const erreur = el('p', { class: 'erreur', role: 'alert' });
@@ -113,7 +113,8 @@ function formulaireAjout() {
       champ('Catégorie', choix(categorie, CATEGORIES.map((c) => [c, LIBELLES[c]]),
         (v) => { categorie = v; ajuster(); })),
       el('fieldset', {}, el('legend', {}, 'Zones musculaires (aucune, une ou plusieurs)'),
-        zones.map((z) => el('label', { class: 'case' }, z, z.value))),
+        el('div', { class: 'puces' }, zones.map((z) => el('label', { class: 'puce' },
+          z, el('span', { class: 'marque' }, icone('coche')), z.value)))),
       reference,
       blocCoefficient,
       erreur,

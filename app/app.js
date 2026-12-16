@@ -29,6 +29,18 @@ async function remplir(nom, sousPage, annonce) {
   if (noeuds.titre) titrer(noeuds.titre, 'Fiche exercice');
 }
 
+// Hauteurs réelles sur l'appareil : une capture d'écran suffit pour régler la barre du bas.
+function mesurer() {
+  const sonde = getComputedStyle(document.getElementById('sonde'));
+  const barre = document.querySelector('nav').getBoundingClientRect().bottom;
+  const installee = matchMedia('(display-mode: standalone)').matches;
+  document.getElementById('mesures').textContent = [
+    `hauteur ${screen.height}`, `fenêtre ${innerHeight}`, `bas de la barre ${Math.round(barre)}`,
+    `zone sûre haut ${parseFloat(sonde.paddingTop)}, bas ${parseFloat(sonde.paddingBottom)}`,
+    installee ? 'appli installée' : 'navigateur',
+  ].join(' · ');
+}
+
 function afficher(deplacerFocus) {
   const nom = ecranDe(location.hash);
   for (const section of document.querySelectorAll('[data-ecran]')) {
@@ -44,6 +56,7 @@ function afficher(deplacerFocus) {
   document.querySelector('main').scrollTop = 0;
   const sousPage = sousPageDe(location.hash);
   afficherEntete(nom, sousPage);
+  if (nom === 'reglages') mesurer();
   if (Object.hasOwn(CONTENUS, nom)) remplir(nom, sousPage);
   if (deplacerFocus) document.getElementById('titre').focus();
 }

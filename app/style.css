@@ -1,7 +1,8 @@
 /* Aucune couleur, aucun rayon, aucune taille en dur ici : tout vient de theme.css (un test le vérifie). */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* Fond de la page de la couleur de la barre du bas : un espace éventuel sous elle se confond avec elle. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--carte); }
 body {
   margin: 0;
   position: fixed;
@@ -15,6 +16,13 @@ body {
   line-height: var(--ligne-corps);
   overflow-wrap: anywhere;
 }
+/* Appli installée sur iPhone : « inset: 0 » s'arrête avant le bas de l'écran (défaut de WebKit).
+   On part du haut et on prend toute la hauteur. Dans Safari, rien ne change. */
+@media (display-mode: standalone) {
+  body { bottom: auto; height: 100vh; }
+}
+/* Sert seulement à lire les zones sûres, pour la ligne « Écran » des Réglages. */
+#sonde { position: fixed; visibility: hidden; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
 p { margin: 0 0 var(--e3); }
 svg { width: var(--taille-icone); height: var(--taille-icone); flex: none; }
 button, input, select { font: inherit; color: inherit; }
@@ -62,7 +70,7 @@ button, input, select { font: inherit; color: inherit; }
   color: var(--texte);
 }
 #retour { width: var(--tactile); background: none; }
-#plus { background: var(--plus); color: var(--sur-plus); }
+#plus { background: var(--principal); color: var(--sur-principal); }
 
 main {
   flex: 1;
@@ -100,7 +108,7 @@ h2 { font-size: var(--intertitre); line-height: var(--ligne-intertitre); margin:
   text-decoration: none;
   color: var(--texte);
 }
-.bouton.principal { background: var(--fort); color: var(--sur-fort); }
+.bouton.principal { background: var(--principal); color: var(--sur-principal); }
 .bouton:disabled { background: var(--jauge-vide); color: var(--discret); }
 #nouvelle-version .bouton { width: auto; }
 .ligne-lien {
@@ -124,10 +132,8 @@ input, select {
   border-radius: var(--rayon-champ);
 }
 input:not([type="checkbox"]), select { width: 100%; min-width: 0; min-height: var(--h-bouton); padding: var(--e2) var(--e3); }
-input[type="checkbox"] { width: var(--taille-case); height: var(--taille-case); accent-color: var(--fort); }
 input::file-selector-button { font: inherit; }
 fieldset { border: var(--trait-fin) solid var(--bord-champ); border-radius: var(--rayon-champ); margin: 0 0 var(--e3); }
-.case { display: flex; align-items: center; gap: var(--e3); min-height: var(--tactile); }
 .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--largeur-grille), 1fr)); gap: 0 var(--e3); }
 
 /* Une erreur se reconnaît au trait, pas seulement à la couleur. */
@@ -143,7 +149,7 @@ fieldset { border: var(--trait-fin) solid var(--bord-champ); border-radius: var(
 }
 .encadre p { margin: 0; }
 
-/* Puces de filtre : la puce choisie a aussi une coche. */
+/* Puces (filtres et zones) : la puce choisie a un fond violet clair, du gras et une coche. */
 .puces { display: flex; flex-wrap: wrap; gap: var(--e2); margin-bottom: var(--e3); }
 .puce {
   display: flex;
@@ -153,11 +159,17 @@ fieldset { border: var(--trait-fin) solid var(--bord-champ); border-radius: var(
   min-height: var(--tactile);
   min-width: var(--tactile);
   padding: var(--e2) var(--e4);
-  border: 0;
+  border: var(--trait-fin) solid var(--bord-champ);
   border-radius: var(--rayon-puce);
-  background: var(--puce);
+  background: var(--carte);
 }
-.puce[aria-pressed="true"] { background: var(--fort); color: var(--sur-fort); font-weight: 600; }
+.puce[aria-pressed="true"], .puce:has(input:checked) { background: var(--puce); font-weight: 700; }
+.puce .marque { display: none; }
+.puce:has(input:checked) .marque { display: flex; }
+.puce:has(input:focus-visible) { outline: var(--trait-fort) solid var(--texte); outline-offset: var(--trait-fin); }
+/* La vraie case reste là, pour le clavier et la lecture d'écran, mais ne se voit pas. */
+input.cache { position: absolute; width: var(--trait-fin); height: var(--trait-fin); min-height: 0; margin: 0; padding: 0; opacity: 0; }
+.puce { position: relative; }
 
 /* Tuiles d'exercices */
 .liste { list-style: none; margin: 0; padding: 0; }
@@ -224,4 +236,5 @@ dialog .bouton { margin-bottom: var(--e2); gap: var(--e2); }
 
 :focus-visible { outline: var(--trait-fort) solid var(--texte); outline-offset: var(--trait-fin); }
 nav a:focus-visible { outline-offset: calc(var(--trait-fort) * -1); }
-#titre:focus:not(:focus-visible) { outline: none; }
+/* Le titre reçoit le focus (lecture d'écran), sans jamais être encadré. */
+#titre:focus, #titre:focus-visible { outline: none; }

@@ -63,7 +63,10 @@ test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dép
       await fini;
       serveur.closeAllConnections();
       serveur.close();
-      rmSync(profil, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      // Des processus de Chrome peuvent encore écrire : un reste dans le dossier temporaire n'est pas un échec.
+      try {
+        rmSync(profil, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      } catch { /* le système videra son dossier temporaire */ }
     });
 
     let numero = 0;
@@ -141,6 +144,35 @@ test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dép
         assert.deepEqual(vu.defauts, [], nom);
         assert.equal(vu.plus, plus, `« + » sur ${nom}`);
         assert.equal(vu.retour, retour, `retour sur ${nom}`);
+        assert.ok(await js('Math.abs(document.querySelector("nav").getBoundingClientRect().bottom - innerHeight) < 1'),
+          `barre collée en bas sur ${nom}`);
       }
     }
+
+    // Puces de zones : de vraies cases cachées, au moins 44 px, l'état choisi visible sans la couleur.
+    await js('location.hash = "#/exercices"');
+    await attendre(liste);
+    await js('location.hash = "#/exercices/nouveau"');
+    await attendre('!!document.querySelector("#contenu-exercices fieldset")');
+    const etatPuces = `[...document.querySelectorAll('fieldset .puce')].map((p) => {
+      const r = p.getBoundingClientRect();
+      const coche = p.querySelector('.marque').checkVisibility();
+      return { type: p.querySelector('input').type, assez: r.width >= 44 && r.height >= 44,
+        cochee: p.querySelector('input').checked, coche, gras: getComputedStyle(p).fontWeight };
+    })`;
+    const avant = await js(etatPuces);
+    assert.equal(avant.length, 7);
+    assert.ok(avant.every((p) => p.type === 'checkbox' && p.assez && !p.cochee && !p.coche));
+    await js('document.querySelector("fieldset .puce").click()'); // un toucher sur la puce
+    const [choisie, autre] = await js(etatPuces);
+    assert.deepEqual([choisie.cochee, choisie.coche, choisie.gras], [true, true, '700']);
+    assert.equal(autre.cochee, false);
+    assert.ok(await js('(() => { const c = document.querySelector("fieldset input"); c.focus(); return document.activeElement === c; })()'),
+      'la case reste accessible au clavier');
+
+    // Le titre reçoit le focus après une navigation, sans aucun contour.
+    await js('location.hash = "#/stats"');
+    await attendre('document.activeElement?.id === "titre"');
+    assert.equal(await js(`(() => { const t = document.getElementById('titre'); t.blur(); t.focus({ focusVisible: true });
+      return getComputedStyle(t).outlineStyle; })()`), 'none');
   });
