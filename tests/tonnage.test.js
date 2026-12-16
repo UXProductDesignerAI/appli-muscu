@@ -55,7 +55,7 @@ test('On peut filtrer le tonnage par exercice et par dates', () => {
 test('Un exercice à deux zones compte entièrement dans chacune', () => {
   const f = fabrique();
   f.noter(f.ligne(f.seance(), 'terre'), [5, 100]);
-  assert.equal(tonnage(f.donnees, { zone: 'jambes' }), 500);
+  assert.equal(tonnage(f.donnees, { zone: 'ischio-jambiers' }), 500);
   assert.equal(tonnage(f.donnees, { zone: 'dos' }), 500);
   assert.equal(tonnage(f.donnees), 500);
 });

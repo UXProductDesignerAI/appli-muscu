@@ -15,13 +15,13 @@ export const tableauFactice = () =>
 export const unRMInventes = { squat: 200, couche: 120, terre: 240 };
 
 const exercices = [
-  { id: 'squat', categorie: 'S', zones: ['jambes'], mouvement: 'squat', estCompetition: true },
-  { id: 'squatPause', categorie: 'S', zones: ['jambes'], mouvement: 'squat', coefficient: 0.5 },
-  { id: 'couche', categorie: 'B', zones: ['pectoraux'], mouvement: 'couche', estCompetition: true },
-  { id: 'terre', categorie: 'D', zones: ['jambes', 'dos'], mouvement: 'terre', estCompetition: true },
-  { id: 'curl', categorie: 'A', zones: ['bras'] },
-  { id: 'rowing', categorie: 'A', zones: ['dos'] },
-  { id: 'gainage', categorie: 'A', zones: ['abdos'] },
+  { id: 'squat', nom: 'Squat', categorie: 'S', zones: ['quadriceps'], mouvement: 'squat', estCompetition: true },
+  { id: 'squatPause', nom: 'Squat pause', categorie: 'S', zones: ['quadriceps'], mouvement: 'squat', coefficient: 0.5 },
+  { id: 'couche', nom: 'Développé couché', categorie: 'B', zones: ['pectoraux'], mouvement: 'couche', estCompetition: true },
+  { id: 'terre', nom: 'Soulevé de terre', categorie: 'D', zones: ['ischio-jambiers', 'dos'], mouvement: 'terre', estCompetition: true },
+  { id: 'curl', nom: 'Curl', categorie: 'A', zones: ['biceps'] },
+  { id: 'rowing', nom: 'Rowing', categorie: 'A', zones: ['dos'] },
+  { id: 'gainage', nom: 'Gainage', categorie: 'A', zones: [] },
 ];
 
 // Fabrique un petit jeu de données, séance par séance.

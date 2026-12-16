@@ -10,7 +10,7 @@ const source = lire('sw.js');
 
 // Tout fichier du dossier fait partie de l'appli, sauf ce qui est nommé ici.
 const horsAppli = (chemin) =>
-  /^(\.git|tests|outils)\//.test(chemin) ||
+  /^(\.git|tests|outils|exemples)\//.test(chemin) ||
   /(^|\/)(\.DS_Store|donnees-privees.*)$/.test(chemin) ||
   /^[^/]+\.md$/.test(chemin) ||
   ['.gitignore', 'package.json', 'sw.js'].includes(chemin);

@@ -79,7 +79,7 @@ test('Même exercice deux fois : la 2e ligne ne retire que les 2es lignes', () =
 test('La copie d’un bloc reprend le programme et aucune saisie', () => {
   const f = fabrique();
   const s = f.seance({ date: '2026-03-02', note: 'dur' });
-  f.faite(f.ligne(s, 'squat', { saute: true, noteCoach: 'lent' }));
+  f.faite(f.ligne(s, 'squat', { saute: true, note: 'lent' }));
   const copie = copierBloc(f.donnees, 'b1', 'Bloc suivant', { nouvelId: f.nouvelId });
   assert.deepEqual(copie.series, []);
   assert.deepEqual(copie.seances, [
@@ -87,7 +87,7 @@ test('La copie d’un bloc reprend le programme et aucune saisie', () => {
   ]);
   const [l] = copie.lignes;
   assert.deepEqual(
-    [l.repsMin, l.rpe, l.chargeCible, l.noteCoach, l.saute],
+    [l.repsMin, l.rpe, l.chargeCible, l.note, l.saute],
     [5, 7, 100, 'lent', undefined],
   );
   assert.notEqual(l.id, f.donnees.lignes[0].id);

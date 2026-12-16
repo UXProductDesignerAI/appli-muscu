@@ -10,8 +10,19 @@ export const ECRANS = {
   reglages: { titre: 'Réglages', parent: 'accueil' },
 };
 
-// « #/seance » donne « seance » ; une adresse inconnue ramène à l'accueil.
+// « #/seance » donne « seance » ; « #/exercices/abc » reste sur « exercices » ;
+// une adresse inconnue ramène à l'accueil.
 export function ecranDe(adresse) {
-  const nom = adresse.replace(/^#\/?/, '');
+  const [nom] = adresse.replace(/^#\/?/, '').split('/');
   return Object.hasOwn(ECRANS, nom) ? nom : 'accueil';
+}
+
+// Ce qui suit le nom de l'écran : « #/exercices/abc » donne « abc ».
+export function sousPageDe(adresse) {
+  const suite = adresse.replace(/^#\/?/, '').split('/').slice(1).join('/');
+  try {
+    return decodeURIComponent(suite);
+  } catch {
+    return '';
+  }
 }

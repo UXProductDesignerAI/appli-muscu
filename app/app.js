@@ -1,9 +1,30 @@
-// Navigation entre les écrans. Seul branchement au stockage : la demande de stockage durable.
-import { ECRANS, ecranDe } from './routes.js';
+// Navigation entre les écrans.
+import { ECRANS, ecranDe, sousPageDe } from './routes.js';
+import { el, messageDe } from './dom.js';
+import { ecranExercices } from './exercices.js';
+import { ecranReglages } from './reglages.js';
 import { demanderDurable } from '../stockage/durable.js';
 
 // Nombre d'écrans parcourus, pour que « Retour » revienne d'où l'on vient.
 let profondeur = history.state?.profondeur ?? 0;
+
+// Les écrans construits à partir des données. Les autres sont encore « À venir ».
+const CONTENUS = {
+  exercices: (sousPage) => ecranExercices(sousPage),
+  reglages: (sousPage, annonce) => ecranReglages((suite) => remplir('reglages', '', suite), annonce),
+};
+let demande = 0; // un affichage lent ne doit pas écraser le suivant
+
+async function remplir(nom, sousPage, annonce) {
+  const numero = ++demande;
+  let noeuds;
+  try {
+    noeuds = await CONTENUS[nom](sousPage, annonce);
+  } catch (e) {
+    noeuds = [el('p', { class: 'erreur', role: 'alert' }, messageDe(e))];
+  }
+  if (numero === demande) document.getElementById(`contenu-${nom}`).replaceChildren(...noeuds);
+}
 
 function afficher(deplacerFocus) {
   const nom = ecranDe(location.hash);
@@ -18,6 +39,7 @@ function afficher(deplacerFocus) {
   }
   document.title = `${ECRANS[nom].titre} · Muscu`;
   document.querySelector('main').scrollTop = 0;
+  if (Object.hasOwn(CONTENUS, nom)) remplir(nom, sousPageDe(location.hash));
   if (deplacerFocus) document.getElementById(`t-${nom}`).focus();
 }
 
