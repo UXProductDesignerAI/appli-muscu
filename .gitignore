@@ -1,0 +1,9 @@
+# Fichiers gardés sur le Mac, jamais publiés
+SPEC.md
+SUIVI.md
+CLAUDE.md
+
+# Futur fichier privé de données (et toute copie)
+donnees-privees*
+
+.DS_Store
