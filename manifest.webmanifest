@@ -1,6 +1,7 @@
 {
-  "name": "Test stockage",
-  "short_name": "Test stockage",
+  "id": "./",
+  "name": "Muscu",
+  "short_name": "Muscu",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

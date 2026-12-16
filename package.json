@@ -1,0 +1,9 @@
+{
+  "name": "appli-muscu",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "version": "node outils/version.js"
+  }
+}

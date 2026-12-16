@@ -3,78 +3,99 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Test stockage</title>
+<title>Muscu</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
-<meta name="apple-mobile-web-app-title" content="Test stockage">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Muscu">
 <meta name="theme-color" content="#14171c">
-<style>
-  :root { color-scheme: dark; }
-  body { margin: 0; background: #14171c; color: #f2f2f2; font: 18px/1.5 -apple-system, system-ui, sans-serif;
-         padding: calc(24px + env(safe-area-inset-top)) 24px 24px; }
-  h1 { font-size: 20px; margin: 0 0 24px; }
-  #etat { font-size: 28px; font-weight: 700; line-height: 1.25; margin: 0 0 24px; }
-  dt { color: #9aa3ad; font-size: 15px; margin-top: 16px; }
-  dd { margin: 0; font-size: 22px; }
-</style>
+<link rel="stylesheet" href="app/style.css">
 </head>
 <body>
-  <h1>Test : l'iPhone garde-t-il les données ?</h1>
-  <p id="etat" role="status">Lecture…</p>
-  <dl>
-    <dt>Première écriture</dt><dd id="premiere">–</dd>
-    <dt>Ouverture précédente</dt><dd id="precedente">–</dd>
-    <dt>Nombre d'ouvertures</dt><dd id="compteur">–</dd>
-    <dt>Ouvert depuis</dt><dd id="mode">–</dd>
-    <dt>Stockage durable accordé par l'appareil</dt><dd id="durable">–</dd>
-  </dl>
-<script>
-const afficher = (id, texte) => { document.getElementById(id).textContent = texte; };
-const enClair = iso => new Date(iso).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
-const erreur = e => afficher('etat', 'Erreur : impossible de lire ou d\'écrire (' + (e && e.name || 'inconnue') + ')');
 
-const installee = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-afficher('mode', installee ? 'l\'icône de l\'écran d\'accueil' : 'le navigateur (pas l\'icône)');
+<div id="bandeau" role="status">
+  <div id="nouvelle-version" hidden>
+    <p>Nouvelle version prête</p>
+    <button type="button" class="bouton principal" id="mettre-a-jour">Mettre à jour</button>
+  </div>
+</div>
 
-async function demanderDurable() {
-  if (!navigator.storage || !navigator.storage.persist) return afficher('durable', 'non disponible');
-  try { afficher('durable', await navigator.storage.persist() ? 'oui' : 'non'); }
-  catch { afficher('durable', 'non disponible'); }
-}
+<main>
+  <section data-ecran="accueil" aria-labelledby="t-accueil">
+    <h1 id="t-accueil" tabindex="-1">Accueil</h1>
+    <p class="a-venir">À venir</p>
+    <div class="actions">
+      <a class="bouton" href="#/seance">Ouvrir une séance</a>
+      <a class="bouton" href="#/reglages">Réglages</a>
+    </div>
+  </section>
 
-function lireEtEcrire() {
-  const ouverture = indexedDB.open('appli-muscu-test', 1);
-  ouverture.onupgradeneeded = () => ouverture.result.createObjectStore('test');
-  ouverture.onerror = () => erreur(ouverture.error);
-  ouverture.onsuccess = () => {
-    const transaction = ouverture.result.transaction('test', 'readwrite');
-    const magasin = transaction.objectStore('test');
-    const lecture = magasin.get('temoin');
-    let avant, apres;
-    lecture.onsuccess = () => {
-      avant = lecture.result;
-      const maintenant = new Date().toISOString();
-      apres = {
-        premiere: avant ? avant.premiere : maintenant,
-        derniere: maintenant,
-        compteur: avant ? avant.compteur + 1 : 1
-      };
-      magasin.put(apres, 'temoin');
-    };
-    // On n'affiche qu'une fois l'écriture réellement terminée
-    transaction.oncomplete = () => {
-      afficher('etat', avant ? '✅ Données retrouvées' : '🆕 Rien trouvé : créé à l\'instant');
-      afficher('premiere', enClair(apres.premiere));
-      afficher('precedente', avant ? enClair(avant.derniere) : 'aucune');
-      afficher('compteur', apres.compteur);
-    };
-    transaction.onabort = () => erreur(transaction.error);
-  };
-}
+  <section data-ecran="seance" aria-labelledby="t-seance" hidden>
+    <h1 id="t-seance" tabindex="-1">Séance</h1>
+    <p class="a-venir">À venir</p>
+    <div class="actions">
+      <a class="bouton" href="#/edition">Édition</a>
+      <a class="bouton retour" href="#/accueil">Retour</a>
+    </div>
+  </section>
 
-demanderDurable();
-try { lireEtEcrire(); } catch (e) { erreur(e); }
-</script>
+  <section data-ecran="historique" aria-labelledby="t-historique" hidden>
+    <h1 id="t-historique" tabindex="-1">Historique</h1>
+    <p class="a-venir">À venir</p>
+    <div class="actions">
+      <a class="bouton" href="#/seance">Ouvrir une séance</a>
+    </div>
+  </section>
+
+  <section data-ecran="blocs" aria-labelledby="t-blocs" hidden>
+    <h1 id="t-blocs" tabindex="-1">Blocs</h1>
+    <p class="a-venir">À venir</p>
+    <div class="actions">
+      <a class="bouton" href="#/edition">Édition</a>
+    </div>
+  </section>
+
+  <section data-ecran="edition" aria-labelledby="t-edition" hidden>
+    <h1 id="t-edition" tabindex="-1">Édition</h1>
+    <p class="a-venir">À venir</p>
+    <div class="actions">
+      <a class="bouton retour" href="#/blocs">Retour</a>
+    </div>
+  </section>
+
+  <section data-ecran="exercices" aria-labelledby="t-exercices" hidden>
+    <h1 id="t-exercices" tabindex="-1">Exercices</h1>
+    <p class="a-venir">À venir</p>
+  </section>
+
+  <section data-ecran="dashboard" aria-labelledby="t-dashboard" hidden>
+    <h1 id="t-dashboard" tabindex="-1">Dashboard</h1>
+    <p class="a-venir">À venir</p>
+  </section>
+
+  <section data-ecran="reglages" aria-labelledby="t-reglages" hidden>
+    <h1 id="t-reglages" tabindex="-1">Réglages</h1>
+    <p class="a-venir">À venir</p>
+    <p>Version : <span id="version">inconnue</span></p>
+    <p id="etat-maj" role="status"></p>
+    <div class="actions">
+      <button type="button" class="bouton" id="chercher-maj">Chercher une mise à jour</button>
+      <a class="bouton retour" href="#/accueil">Retour</a>
+    </div>
+  </section>
+</main>
+
+<nav aria-label="Écrans">
+  <a href="#/accueil">Accueil</a>
+  <a href="#/historique">Historique</a>
+  <a href="#/blocs">Blocs</a>
+  <a href="#/exercices">Exercices</a>
+  <a href="#/dashboard">Dashboard</a>
+</nav>
+
+<script type="module" src="app/maj.js"></script>
+<script type="module" src="app/app.js"></script>
 </body>
 </html>

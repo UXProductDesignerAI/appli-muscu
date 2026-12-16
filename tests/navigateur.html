@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Essai du stockage</title>
+<style>body { font: 16px/1.5 system-ui, sans-serif; margin: 24px; }</style>
+</head>
+<body>
+<h1 id="bilan" role="status">Essais en cours…</h1>
+<ol id="liste"></ol>
+<script type="module">
+// Mêmes scénarios que « npm test », sur la vraie base du navigateur.
+// N'utilise que des bases « appli-muscu-essai-… », effacées après chaque essai.
+import { scenarios, egal } from './scenarios.js';
+import { rangementIndexedDB } from '../stockage/indexeddb.js';
+
+const effacer = (nom) => new Promise((ok, ko) => {
+  const demande = indexedDB.deleteDatabase(nom);
+  demande.onsuccess = ok;
+  demande.onerror = () => ko(demande.error);
+});
+
+const versionPlusRecente = ['Une base créée par une appli plus récente est refusée (navigateur seulement).',
+  async (ouvrir, nom) => {
+    await new Promise((ok, ko) => {
+      const demande = indexedDB.open(nom, 2);
+      demande.onsuccess = () => { demande.result.close(); ok(); };
+      demande.onerror = () => ko(demande.error);
+    });
+    let code;
+    try { await ouvrir().lire(); } catch (e) { code = e.code; }
+    egal(code, 'version-plus-recente');
+  }];
+
+let echecs = 0;
+const tous = [...scenarios, versionPlusRecente];
+for (const [i, [titre, scenario]] of tous.entries()) {
+  const nom = `appli-muscu-essai-${i}`;
+  const ligne = document.createElement('li');
+  try {
+    await effacer(nom);
+    await scenario(() => rangementIndexedDB({ nom }), nom);
+    ligne.textContent = `✅ ${titre}`;
+  } catch (e) {
+    echecs += 1;
+    ligne.textContent = `❌ ${titre} ${e.message}`;
+  }
+  await effacer(nom);
+  document.getElementById('liste').append(ligne);
+}
+document.getElementById('bilan').textContent = `${tous.length - echecs} réussis, ${echecs} échoués`;
+</script>
+</body>
+</html>
