@@ -1,0 +1,74 @@
+/* La seule feuille de variables : couleurs, rayons, tailles, espacements.
+   Une autre palette ne fera que redéfinir les couleurs ; style.css et les écrans ne bougent pas. */
+
+@font-face {
+  font-family: "Inter";
+  src: url("polices/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/* « ::backdrop » : certains navigateurs ne lui transmettent pas les variables de la page. */
+:root, ::backdrop {
+  color-scheme: light;
+
+  /* Couleurs */
+  --fond: #f5f3fa;
+  --carte: #ffffff;
+  --texte: #231e35;
+  --discret: #615972;
+  --fort: #3f5126;
+  --sur-fort: #ffffff;
+  --plus: #6500ec;
+  --sur-plus: #ffffff;
+  --puce: #ebe4fa;
+  --onglet-actif: #eae3fa;
+  --vert-clair: #e7f2c4;
+  --sur-vert: #344620;
+  --jauge-pleine: #60763c;
+  --jauge-vide: #e7e4ef;
+  --champ: #f1eef6;
+  --a-completer: #fce3d3;
+  --bord-champ: #857e97;
+  --bande-statut: #231e35;   /* derrière l'heure et la batterie, que l'iPhone écrit en blanc */
+  --sur-statut: #ffffff;
+  --voile: rgb(35 30 53 / 0.45);
+
+  /* Rayons */
+  --rayon-carte: 20px;
+  --rayon-bouton: 15px;
+  --rayon-champ: 11px;
+  --rayon-puce: 20px;
+
+  /* Tailles */
+  --tactile: 44px;
+  --h-bouton: 48px;
+  --h-entete: 74px;
+  --h-barre: 80px;
+  --h-onglet: 53px;
+  --taille-icone: 24px;
+  --taille-case: 24px;
+  --largeur-grille: 6.5rem;
+  --trait-fin: 1px;
+  --trait-fort: 3px;
+
+  /* Texte */
+  --police: "Inter", -apple-system, system-ui, sans-serif;
+  --titre: 30px;
+  --ligne-titre: 36px;
+  --sous-titre: 13px;
+  --corps: 16px;
+  --ligne-corps: 20px;
+  --secondaire: 13px;
+  --ligne-secondaire: 16px;
+  --intertitre: 18px;
+  --ligne-intertitre: 24px;
+  --chiffre: 40px;
+
+  /* Espacements */
+  --e1: 4px;
+  --e2: 8px;
+  --e3: 12px;
+  --e4: 16px;
+  --e5: 24px;
+}

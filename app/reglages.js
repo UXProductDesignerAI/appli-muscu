@@ -47,7 +47,7 @@ export async function ecranReglages(rafraichir, annonce = {}) {
   };
 
   const unRM = MOUVEMENTS.map(({ id, nom }) => {
-    const date = el('span', { class: 'discret' });
+    const date = el('p', { class: 'discret secondaire date' });
     const dater = (d) => {
       const m = d.mouvements.find((x) => x.id === id);
       date.textContent = m?.modifieLe ? `modifié le ${dateFr(m.modifieLe)}` : 'jamais renseigné';
@@ -129,18 +129,13 @@ export async function ecranReglages(rafraichir, annonce = {}) {
     }, 'Annuler ce chargement');
   }
 
+  const carte = (titre, ...contenu) =>
+    el('div', { class: 'carte' }, el('h2', {}, titre), contenu.flat().filter(Boolean));
   return [
-    el('h2', {}, '1RM de travail'),
-    unRM,
-    el('h2', {}, 'Coefficients des variantes'),
-    coefficients.length ? coefficients : el('p', { class: 'discret' }, 'Aucune variante pour l\'instant.'),
-    el('h2', {}, 'Tableau RPE (en %)'),
-    champ('Nombre de reps', choixReps),
-    grille,
-    el('h2', {}, 'Fichier de départ'),
-    champ('Choisir le fichier', fichier),
-    confirmation,
-    resultat,
-    annulation,
-  ].flat().filter(Boolean); // « null » s’afficherait tel quel
+    carte('1RM de travail', unRM),
+    carte('Coefficients des variantes',
+      coefficients.length ? coefficients : el('p', { class: 'discret' }, 'Aucune variante pour l\'instant.')),
+    carte('Tableau RPE (en %)', champ('Nombre de reps', choixReps), grille),
+    carte('Fichier de départ', champ('Choisir le fichier', fichier), confirmation, resultat, annulation),
+  ];
 }

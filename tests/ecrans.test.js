@@ -1,0 +1,146 @@
+// Ouvre chaque écran dans Chrome sans fenêtre et mesure ce qui est réellement affiché :
+// zones tactiles d'au moins 44 x 44, textes d'au moins 13 px, rien qui dépasse en largeur,
+// « + » seulement sur Blocs et la liste des exercices. Sauté sur une machine sans Chrome.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, extname } from 'node:path';
+import { racine } from '../outils/empreinte.js';
+
+const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+
+// Mesure exécutée dans la page.
+const MESURE = `(() => {
+  const vu = (e) => e.checkVisibility() && e.getClientRects().length > 0;
+  const racine = document.querySelector('dialog[open]') ?? document.body;
+  const defauts = [];
+  for (const e of racine.querySelectorAll('a, button, input, select, textarea')) {
+    if (!vu(e)) continue;
+    const zone = e.type === 'checkbox' ? e.closest('label') : e;
+    const r = zone.getBoundingClientRect();
+    if (r.width < 43.5 || r.height < 43.5) {
+      defauts.push('zone ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' : ' + e.outerHTML.slice(0, 80));
+    }
+  }
+  const parcours = document.createTreeWalker(racine, NodeFilter.SHOW_TEXT);
+  while (parcours.nextNode()) {
+    const parent = parcours.currentNode.parentElement;
+    if (!parcours.currentNode.textContent.trim() || parent.closest('script') || !vu(parent)) continue;
+    const taille = parseFloat(getComputedStyle(parent).fontSize);
+    if (taille < 13) defauts.push('texte ' + taille + ' px : ' + parcours.currentNode.textContent.trim());
+  }
+  const main = document.querySelector('main');
+  if (main.scrollWidth > main.clientWidth || document.body.scrollWidth > innerWidth) defauts.push('dépasse en largeur');
+  return { defauts, plus: vu(document.getElementById('plus')), retour: vu(document.getElementById('retour')) };
+})()`;
+
+test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dépasse.',
+  { skip: !existsSync(CHROME) && 'Chrome absent', timeout: 90000 }, async (t) => {
+    const serveur = createServer(async (demande, reponse) => {
+      let chemin = new URL(demande.url, 'http://x').pathname;
+      if (chemin.endsWith('/')) chemin += 'index.html';
+      try {
+        const contenu = await readFile(new URL(`.${chemin}`, racine));
+        reponse.writeHead(200, { 'content-type': TYPES[extname(chemin)] ?? 'application/octet-stream' });
+        reponse.end(contenu);
+      } catch {
+        reponse.writeHead(404).end();
+      }
+    });
+    await new Promise((ok) => serveur.listen(0, '127.0.0.1', ok));
+    const profil = mkdtempSync(join(tmpdir(), 'muscu-ecrans-'));
+    // Pilotage par « tuyau » : aucun port ouvert.
+    const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-pipe', `--user-data-dir=${profil}`, '--no-first-run'],
+      { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+    const fini = new Promise((ok) => chrome.once('exit', ok));
+    t.after(async () => {
+      chrome.kill();
+      await fini;
+      serveur.closeAllConnections();
+      serveur.close();
+      rmSync(profil, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    });
+
+    let numero = 0;
+    let reste = '';
+    const attentes = new Map();
+    chrome.stdio[4].setEncoding('utf8').on('data', (bout) => {
+      const messages = (reste + bout).split('\0');
+      reste = messages.pop();
+      for (const m of messages.map(JSON.parse)) attentes.get(m.id)?.(m);
+    });
+    const envoyer = (method, params = {}, sessionId) => new Promise((ok, ko) => {
+      const id = ++numero;
+      attentes.set(id, (m) => (m.error ? ko(new Error(m.error.message)) : ok(m.result)));
+      chrome.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
+    });
+    const { targetId } = await envoyer('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await envoyer('Target.attachToTarget', { targetId, flatten: true });
+    const cdp = (method, params) => envoyer(method, params, sessionId);
+    const js = async (expression) => {
+      const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception.description);
+      return r.result.value;
+    };
+    const attendre = async (condition) => {
+      for (let i = 0; i < 100; i += 1) {
+        if (await js(condition).catch(() => false)) return;
+        await new Promise((ok) => setTimeout(ok, 50));
+      }
+      throw new Error(`jamais vrai : ${condition}`);
+    };
+    const taille = (width) => cdp('Emulation.setDeviceMetricsOverride',
+      { width, height: 700, deviceScaleFactor: 1, mobile: true });
+
+    await taille(375);
+    await cdp('Page.navigate', { url: `http://127.0.0.1:${serveur.address().port}/` });
+    await attendre('document.readyState === "complete" && !!document.querySelector("nav svg")');
+    // Des données inventées, pour que les écrans soient pleins.
+    await js(`(async () => {
+      const { lireDepart, appliquerDepart } = await import('./stockage/depart.js');
+      const { depot, maintenant } = await import('./app/donnees.js');
+      const depart = lireDepart(await (await fetch('exemples/depart-exemple-invente.json')).text());
+      await depot.ecrire((d) => appliquerDepart(d, depart, { maintenant }));
+    })()`);
+
+    const puce = (texte) => `[...document.querySelectorAll('.puce')].find((p) => p.textContent === '${texte}').click()`;
+    const liste = 'document.querySelectorAll(".tuile").length > 0';
+    const reglages = 'document.querySelectorAll("#contenu-reglages input").length > 10';
+    // [adresse, écran prêt quand, geste, « + », retour]
+    const ECRANS_A_VOIR = [
+      ['#/accueil', 'true', '', false, false],
+      ['#/blocs', 'true', '', true, false],
+      ['#/historique', 'true', '', false, true],
+      ['#/seance', 'true', '', false, true],
+      ['#/edition', 'true', '', false, true],
+      ['#/stats', 'true', '', false, false],
+      ['#/exercices', liste, '', true, false],
+      ['#/exercices', liste, puce('Par zone'), true, false],
+      ['#/exercices', liste, puce('Par type'), true, false],
+      ['#/exercices/squat-pause', '!!document.querySelector("#contenu-exercices dl")', '', false, true],
+      ['#/exercices/nouveau', '!!document.querySelector("#contenu-exercices fieldset")',
+        'const s = document.querySelector("form select"); s.value = "S"; s.dispatchEvent(new Event("change"))', false, true],
+      ['#/reglages', reglages, '', false, true],
+      ['#/blocs', 'true', 'document.getElementById("plus").click()', true, false],
+      ['#/stats', 'true', 'document.getElementById("nouvelle-version").hidden = false', false, false],
+    ];
+    for (const largeur of [375, 320]) {
+      await taille(largeur);
+      for (const [adresse, pret, geste, plus, retour] of ECRANS_A_VOIR) {
+        const nom = `${adresse} ${geste.slice(0, 40)} (${largeur})`;
+        await js('document.getElementById("feuille").close()');
+        await js(`location.hash = '${adresse}'`);
+        await attendre(pret);
+        await js(geste ? `{ ${geste} }` : "true");
+        const vu = await js(MESURE);
+        assert.deepEqual(vu.defauts, [], nom);
+        assert.equal(vu.plus, plus, `« + » sur ${nom}`);
+        assert.equal(vu.retour, retour, `retour sur ${nom}`);
+      }
+    }
+  });

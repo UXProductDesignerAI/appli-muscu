@@ -3,6 +3,7 @@ import { ECRANS, ecranDe, sousPageDe } from './routes.js';
 import { el, messageDe } from './dom.js';
 import { ecranExercices } from './exercices.js';
 import { ecranReglages } from './reglages.js';
+import { afficherEntete, installerEntete, titrer } from './entete.js';
 import { demanderDurable } from '../stockage/durable.js';
 
 // Nombre d'écrans parcourus, pour que « Retour » revienne d'où l'on vient.
@@ -23,7 +24,9 @@ async function remplir(nom, sousPage, annonce) {
   } catch (e) {
     noeuds = [el('p', { class: 'erreur', role: 'alert' }, messageDe(e))];
   }
-  if (numero === demande) document.getElementById(`contenu-${nom}`).replaceChildren(...noeuds);
+  if (numero !== demande) return;
+  document.getElementById(`contenu-${nom}`).replaceChildren(...noeuds);
+  if (noeuds.titre) titrer(noeuds.titre, 'Fiche exercice');
 }
 
 function afficher(deplacerFocus) {
@@ -39,8 +42,10 @@ function afficher(deplacerFocus) {
   }
   document.title = `${ECRANS[nom].titre} · Muscu`;
   document.querySelector('main').scrollTop = 0;
-  if (Object.hasOwn(CONTENUS, nom)) remplir(nom, sousPageDe(location.hash));
-  if (deplacerFocus) document.getElementById(`t-${nom}`).focus();
+  const sousPage = sousPageDe(location.hash);
+  afficherEntete(nom, sousPage);
+  if (Object.hasOwn(CONTENUS, nom)) remplir(nom, sousPage);
+  if (deplacerFocus) document.getElementById('titre').focus();
 }
 
 addEventListener('hashchange', () => {
@@ -49,13 +54,11 @@ addEventListener('hashchange', () => {
   afficher(true);
 });
 
-for (const retour of document.querySelectorAll('.retour')) {
-  retour.addEventListener('click', (evenement) => {
-    if (profondeur === 0) return; // rien derrière : on suit le lien
-    evenement.preventDefault();
-    history.back();
-  });
-}
+installerEntete((evenement) => {
+  if (profondeur === 0) return; // rien derrière : on suit le lien
+  evenement.preventDefault();
+  history.back();
+});
 
 if (history.state === null) history.replaceState({ profondeur: 0 }, '');
 afficher(false);

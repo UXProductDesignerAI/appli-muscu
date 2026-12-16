@@ -1,13 +1,16 @@
-// Les huit écrans. « parent » : l'onglet allumé quand l'écran n'est pas dans la barre du bas.
+// Les huit écrans. « parent » : écran de détail (bouton retour) et onglet allumé.
+// « profil » : icône de profil en haut à droite. « plus » : le « + », seulement là où l'on crée
+// quelque chose (Blocs et la liste des exercices, jamais sur leurs écrans de détail).
+// Sans « sousTitre », c'est la date du jour.
 export const ECRANS = {
-  accueil: { titre: 'Accueil' },
-  seance: { titre: 'Séance', parent: 'accueil' },
-  historique: { titre: 'Historique' },
-  blocs: { titre: 'Blocs' },
-  edition: { titre: 'Édition', parent: 'blocs' },
-  exercices: { titre: 'Exercices' },
-  dashboard: { titre: 'Dashboard' },
-  reglages: { titre: 'Réglages', parent: 'accueil' },
+  accueil: { titre: 'Accueil', profil: true },
+  seance: { titre: 'Séance', sousTitre: 'Saisie', parent: 'accueil' },
+  historique: { titre: 'Historique', sousTitre: 'Séances passées', parent: 'blocs' },
+  blocs: { titre: 'Blocs', sousTitre: 'Programmes', plus: true },
+  edition: { titre: 'Édition', sousTitre: 'Programme', parent: 'blocs' },
+  exercices: { titre: 'Exercices', sousTitre: 'Ma liste', plus: true },
+  stats: { titre: 'Stats', sousTitre: 'Suivi' },
+  reglages: { titre: 'Réglages', sousTitre: 'Données et appli', parent: 'accueil' },
 };
 
 // « #/seance » donne « seance » ; « #/exercices/abc » reste sur « exercices » ;

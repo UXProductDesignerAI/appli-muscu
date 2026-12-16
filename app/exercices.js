@@ -1,6 +1,8 @@
 // Écran Exercices : liste filtrable, fiche (renommer), ajout.
 import { depot, nouvelId } from './donnees.js';
 import { el, champ, nombreFr, messageDe } from './dom.js';
+import { icone } from './icones.js';
+import { titrer } from './entete.js';
 import { listeExercices, ficheExercice, ajouterExercice, renommerExercice } from '../calcul/exercices.js';
 import { lireNombre } from '../calcul/reglages.js';
 import { estForce, jourLocal } from '../calcul/commun.js';
@@ -16,7 +18,12 @@ const LIBELLES = {
   A: 'Autre accessoire',
 };
 
-const filtres = { zone: '', type: '' };
+const BADGES = {
+  S: 'Squat', B: 'Couché', D: 'Terre', AS: 'Acc. squat', AB: 'Acc. couché', AD: 'Acc. terre', A: 'Accessoire',
+};
+
+// mode : « az » (tout), « zone » ou « type ».
+const filtres = { mode: 'az', zone: '', type: '' };
 const adresse = (id) => `#/exercices/${encodeURIComponent(id)}`;
 
 const choix = (valeur, options, surChoix) => {
@@ -26,32 +33,42 @@ const choix = (valeur, options, surChoix) => {
   return select;
 };
 
+// Une rangée de puces dont une seule est choisie.
+function puces(libelle, options, choisie, surChoix) {
+  return el('div', { class: 'puces', role: 'group', 'aria-label': libelle }, options.map(([valeur, texte]) =>
+    el('button', { type: 'button', class: 'puce', 'aria-pressed': String(valeur === choisie), onclick: () => surChoix(valeur) },
+      valeur === choisie && icone('coche'), texte)));
+}
+
+const tuile = (e) => el('li', {}, el('a', { class: 'carte tuile', href: adresse(e.id) },
+  el('strong', {}, e.nom),
+  el('span', { class: 'details' },
+    el('span', { class: estForce(e) ? 'badge force' : 'badge' }, BADGES[e.categorie]),
+    el('span', { class: 'discret secondaire' }, e.zones.join(', ') || 'aucune zone'))));
+
 function liste(donnees) {
-  const resultats = el('div');
+  const zone = el('div');
   const remplir = () => {
-    const trouves = listeExercices(donnees, filtres);
-    resultats.replaceChildren(
-      el('p', { class: 'discret', role: 'status' }, `${trouves.length} exercice${trouves.length > 1 ? 's' : ''}`),
-      el('ul', { class: 'liste' }, trouves.map((e) => el('li', {}, el('a', { href: adresse(e.id) },
-        el('span', {}, e.nom),
-        el('span', { class: 'discret' }, estForce(e) ? 'force' : 'accessoire'))))),
-    );
-    if (!donnees.exercices.length) {
-      resultats.append(el('p', { class: 'discret' },
-        'Aucun exercice. Chargez votre fichier de départ dans Réglages, ou ajoutez un exercice.'));
-    }
+    const { mode } = filtres;
+    const trouves = listeExercices(donnees,
+      mode === 'zone' ? { zone: filtres.zone } : mode === 'type' ? { type: filtres.type } : {});
+    // Toucher la puce déjà choisie enlève le filtre.
+    const basculer = (cle) => (valeur) => { filtres[cle] = filtres[cle] === valeur ? '' : valeur; remplir(); };
+    const focus = document.activeElement?.closest('.puce')?.textContent;
+    zone.replaceChildren(...[
+      puces('Filtrer', [['zone', 'Par zone'], ['type', 'Par type'], ['az', 'A-Z']], mode,
+        (valeur) => { filtres.mode = valeur; remplir(); }),
+      mode === 'zone' && puces('Zone', ZONES.map((z) => [z, z]), filtres.zone, basculer('zone')),
+      mode === 'type' && puces('Type', [['force', 'Force'], ['accessoire', 'Accessoire']], filtres.type, basculer('type')),
+      el('p', { class: 'discret secondaire', role: 'status' }, `${trouves.length} exercice${trouves.length > 1 ? 's' : ''}`),
+      el('ul', { class: 'liste' }, trouves.map(tuile)),
+      !donnees.exercices.length && el('p', { class: 'carte discret' },
+        'Aucun exercice. Chargez votre fichier de départ dans Réglages (icône de profil sur l\'Accueil), ou touchez « + ».'),
+    ].filter(Boolean));
+    if (focus) [...zone.querySelectorAll('.puce')].find((p) => p.textContent === focus)?.focus();
   };
   remplir();
-  return [
-    champ('Zone', choix(filtres.zone, [['', 'Toutes'], ...ZONES.map((z) => [z, z])],
-      (v) => { filtres.zone = v; remplir(); })),
-    champ('Type', choix(filtres.type, [['', 'Tous'], ['force', 'Force'], ['accessoire', 'Accessoire']],
-      (v) => { filtres.type = v; remplir(); })),
-    resultats,
-    el('div', { class: 'actions' },
-      el('a', { class: 'bouton principal', href: '#/exercices/nouveau' }, 'Ajouter un exercice'),
-      el('a', { class: 'bouton', href: '#/reglages' }, 'Réglages')),
-  ];
+  return [zone];
 }
 
 function formulaireAjout() {
@@ -82,15 +99,16 @@ function formulaireAjout() {
         coefficient: mouvementDeCategorie(categorie) ? lireNombre(coefficient.value) : null,
       };
       await depot.ecrire((d) => ajouterExercice(d, saisie, { nouvelId: () => id }));
-      location.hash = adresse(id);
+      // La fiche prend la place du formulaire : « retour » ne revient pas sur un formulaire rempli.
+      history.replaceState(history.state, '', adresse(id));
+      dispatchEvent(new HashChangeEvent('hashchange'));
     } catch (e) {
       erreur.textContent = messageDe(e);
     }
   };
 
   return [
-    el('h2', {}, 'Nouvel exercice'),
-    el('form', { onsubmit: envoyer, novalidate: true },
+    el('form', { class: 'carte', onsubmit: envoyer, novalidate: true },
       champ('Nom', nom),
       champ('Catégorie', choix(categorie, CATEGORIES.map((c) => [c, LIBELLES[c]]),
         (v) => { categorie = v; ajuster(); })),
@@ -100,21 +118,19 @@ function formulaireAjout() {
       blocCoefficient,
       erreur,
       el('div', { class: 'actions' },
-        el('button', { type: 'submit', class: 'bouton principal' }, 'Ajouter'),
-        el('a', { class: 'bouton', href: '#/exercices' }, 'Retour à la liste'))),
+        el('button', { type: 'submit', class: 'bouton principal' }, 'Ajouter'))),
   ];
 }
 
 function fiche(donnees, id) {
   const { exercice, dansBlocEnCours, record, joursDepuis } = ficheExercice(donnees, id, jourLocal(new Date()));
   if (!exercice) {
-    return [el('p', {}, 'Exercice introuvable.'), el('a', { class: 'bouton', href: '#/exercices' }, 'Retour à la liste')];
+    return [el('p', { class: 'carte' }, 'Exercice introuvable.')];
   }
   const ligne = (titre, valeur) => [el('dt', {}, titre), el('dd', {}, valeur)];
   const derniere = joursDepuis === null ? 'pas encore noté dans l\'appli'
     : joursDepuis === 0 ? 'aujourd\'hui'
       : `il y a ${joursDepuis} jour${joursDepuis > 1 ? 's' : ''}`;
-  const titre = el('h2', {}, exercice.nom);
   const nom = el('input', { type: 'text', autocomplete: 'off', value: exercice.nom });
   const message = el('p', { role: 'status' });
   const renommer = async (evenement) => {
@@ -122,7 +138,7 @@ function fiche(donnees, id) {
     try {
       await depot.ecrire((d) => renommerExercice(d, id, nom.value));
       nom.value = (await depot.lire()).exercices.find((e) => e.id === id).nom;
-      titre.textContent = nom.value;
+      titrer(nom.value, 'Fiche exercice');
       message.className = '';
       message.textContent = 'Nom enregistré.';
     } catch (e) {
@@ -131,9 +147,8 @@ function fiche(donnees, id) {
     }
   };
 
-  return [
-    titre,
-    el('dl', {},
+  const contenu = [
+    el('dl', { class: 'carte' },
       ligne('Catégorie', LIBELLES[exercice.categorie]),
       ligne('Zones', exercice.zones.join(', ') || 'aucune'),
       estForce(exercice) && !exercice.estCompetition
@@ -141,12 +156,13 @@ function fiche(donnees, id) {
       ligne('Bloc en cours', dansBlocEnCours ? 'oui' : 'non'),
       ligne('Record', record ? `${nombreFr(record.charge)} kg × ${record.reps}` : 'pas encore fait'),
       !dansBlocEnCours && ligne('Dernière fois', derniere)),
-    el('form', { onsubmit: renommer, novalidate: true },
+    el('form', { class: 'carte', onsubmit: renommer, novalidate: true },
       champ('Renommer', nom),
       el('button', { type: 'submit', class: 'bouton' }, 'Enregistrer le nom'),
       message),
-    el('div', { class: 'actions' }, el('a', { class: 'bouton', href: '#/exercices' }, 'Retour à la liste')),
   ];
+  contenu.titre = exercice.nom;
+  return contenu;
 }
 
 // sousPage : « » (liste), « nouveau » (ajout) ou l'identifiant d'un exercice.

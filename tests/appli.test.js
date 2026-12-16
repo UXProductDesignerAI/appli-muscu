@@ -120,22 +120,26 @@ test('Une nouvelle version attend mon accord avant de prendre la place de l\'anc
 
 test('Les huit écrans existent et sont tous accessibles depuis l\'accueil.', () => {
   const page = lire('index.html');
-  const liens = (texte) => [...texte.matchAll(/href="(#\/\w+)"/g)].map((m) => ecranDe(m[1]));
+  const liens = (texte) => [...texte.matchAll(/href="(#\/[\w/]+)"/g)].map((m) => ecranDe(m[1]));
   const sections = Object.fromEntries(
     [...page.matchAll(/<section data-ecran="(\w+)"[\s\S]*?<\/section>/g)].map((m) => [m[1], liens(m[0])]),
   );
   assert.deepEqual(Object.keys(sections).sort(), Object.keys(ECRANS).sort());
   assert.equal(Object.keys(ECRANS).length, 8);
   const barre = liens(page.match(/<nav[\s\S]*<\/nav>/)[0]);
+  const profil = liens(page.match(/<a [^>]*id="profil"[^>]*>/)[0]); // en-tête de l'accueil
+  assert.ok(ECRANS.accueil.profil);
   const vus = new Set(['accueil']);
-  for (const ecran of vus) for (const suivant of [...barre, ...sections[ecran]]) vus.add(suivant);
+  for (const ecran of vus) {
+    for (const suivant of [...barre, ...sections[ecran], ...(ECRANS[ecran].profil ? profil : [])]) vus.add(suivant);
+  }
   assert.equal(vus.size, 8);
   assert.equal(ecranDe('#/inconnu'), 'accueil');
   assert.equal(ecranDe(''), 'accueil');
 });
 
 test('Les couleurs du thème ont un contraste suffisant.', () => {
-  const css = lire('app/style.css');
+  const css = lire('app/theme.css');
   const couleur = Object.fromEntries([...css.matchAll(/--([\w-]+): (#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]));
   const clarte = (hex) => {
     const [r, v, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -143,16 +147,24 @@ test('Les couleurs du thème ont un contraste suffisant.', () => {
     return 0.2126 * r + 0.7152 * v + 0.0722 * b;
   };
   const contraste = (a, b) => {
+    assert.ok(couleur[a] && couleur[b], `couleur absente : ${a} ou ${b}`);
     const [haut, bas] = [clarte(couleur[a]), clarte(couleur[b])].sort((x, y) => y - x);
     return (haut + 0.05) / (bas + 0.05);
   };
-  // 4,5 pour le texte, 3 pour les bordures et le contour de focus.
-  for (const [a, b] of [['texte', 'fond'], ['texte', 'surface'], ['discret', 'fond'], ['sur-accent', 'accent']]) {
-    assert.ok(contraste(a, b) >= 4.5, `${a} sur ${b}`);
-  }
-  for (const [a, b] of [['trait', 'fond'], ['accent', 'fond'], ['accent', 'surface']]) {
-    assert.ok(contraste(a, b) >= 3, `${a} sur ${b}`);
-  }
+  const exiger = (minimum, paires) => {
+    for (const [a, b] of paires) assert.ok(contraste(a, b) >= minimum, `${a} sur ${b} : ${contraste(a, b).toFixed(2)}`);
+  };
+  // Les textes.
+  exiger(4.5, [
+    ['texte', 'fond'], ['texte', 'carte'], ['texte', 'puce'], ['texte', 'onglet-actif'], ['texte', 'champ'],
+    ['texte', 'a-completer'], ['texte', 'jauge-vide'], ['discret', 'fond'], ['discret', 'carte'],
+    ['discret', 'jauge-vide'], ['sur-fort', 'fort'], ['sur-vert', 'vert-clair'], ['sur-statut', 'bande-statut'],
+  ]);
+  // Les éléments d'interface : « + » et son icône, bords de champs, jauge, sélection, contour de focus.
+  exiger(3, [
+    ['plus', 'fond'], ['plus', 'carte'], ['sur-plus', 'plus'], ['bord-champ', 'carte'], ['bord-champ', 'champ'],
+    ['bord-champ', 'fond'], ['jauge-pleine', 'jauge-vide'], ['fort', 'carte'], ['fort', 'fond'], ['texte', 'fond'],
+  ]);
 });
 
 test('Au lancement, l\'appli demande le stockage durable.', () => {
