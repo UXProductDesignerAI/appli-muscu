@@ -173,6 +173,37 @@ test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dép
     for (const mot of ['hauteur 762', 'haut de la barre 682', 'hauteur de la barre 80', 'bas de la barre 762',
       'marge sous les onglets 19']) assert.ok(ligne.includes(mot), `${mot} : ${ligne}`);
 
+    // « + » (US-32) : sur Exercices le formulaire sans menu, sur Blocs deux entrées à venir.
+    await js('location.hash = "#/blocs"');
+    await attendre('!document.getElementById("plus").hidden && location.hash === "#/blocs"');
+    await js('document.getElementById("plus").click()');
+    assert.deepEqual(await js(`[...document.querySelectorAll('#feuille[open] a, #feuille[open] button')]
+      .map((e) => [e.textContent, e.disabled])`),
+    [['Nouveau bloc · bientôt', true], ['Nouvelle séance libre · bientôt', true], ['Fermer', false]]);
+    await js('document.getElementById("feuille").close(); location.hash = "#/exercices"');
+    await attendre(liste);
+    const nombreAvant = await js('document.querySelectorAll(".tuile").length');
+    await js('document.getElementById("plus").click()');
+    await attendre('location.hash === "#/exercices/nouveau" && !!document.querySelector("#contenu-exercices form input")');
+    assert.equal(await js('document.getElementById("feuille").open'), false);
+
+    // Suppression (US-33) : ajouter, renoncer, puis supprimer ; un exercice gardé dit pourquoi.
+    await js(`document.querySelector('#contenu-exercices form input').value = 'Essai inventé';
+      document.querySelector('#contenu-exercices form').requestSubmit()`);
+    const bouton = (texte) => `[...document.querySelectorAll('#contenu-exercices button')].find((b) => b.textContent === ${JSON.stringify(texte)})`;
+    await attendre(`!!(${bouton("Supprimer l'exercice")})`);
+    await js(`${bouton("Supprimer l'exercice")}.click()`);
+    assert.equal(await js('document.querySelector("#contenu-exercices .encadre p").textContent'), 'Supprimer « Essai inventé » ?');
+    assert.deepEqual((await js(MESURE)).defauts, []);
+    await js(`${bouton('Ne rien faire')}.click()`);
+    assert.equal(await js('!!document.querySelector("#contenu-exercices .encadre")'), false);
+    await js(`${bouton("Supprimer l'exercice")}.click()`);
+    await js(`${bouton('Supprimer')}.click()`);
+    await attendre(`location.hash === "#/exercices" && document.querySelectorAll(".tuile").length === ${nombreAvant}`);
+    await js('location.hash = "#/exercices/squat"');
+    await attendre('document.querySelector("#contenu-exercices")?.textContent.includes("il ne se supprime jamais")');
+    assert.equal(await js(`!!(${bouton("Supprimer l'exercice")})`), false);
+
     // Puces de zones : de vraies cases cachées, au moins 44 px, l'état choisi visible sans la couleur.
     await js('location.hash = "#/exercices"');
     await attendre(liste);

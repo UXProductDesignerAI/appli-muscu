@@ -1,4 +1,4 @@
-// Liste, fiche, ajout et renommage d'exercices (US-10, 21, 28). Aucun écran, aucun stockage.
+// Liste, fiche, ajout, renommage et suppression d'exercices (US-10, 21, 28, 33). Aucun écran, aucun stockage.
 // Un exercice est lié à ses lignes par son identifiant : son nom peut changer sans rien perdre.
 import { estForce, saisi, serieValide, serieTouchee, exerciceDe, seriesDe, dateRealisee } from './commun.js';
 import { Refus, MOUVEMENTS, mouvementDeCategorie, normaliserNom } from '../stockage/schema.js';
@@ -40,6 +40,24 @@ export function ajouterExercice(donnees, { nom, categorie, zones = [], coefficie
 export function renommerExercice(donnees, exerciceId, nom) {
   const propre = nomLibre(donnees, nom, exerciceId);
   return { ...donnees, exercices: donnees.exercices.map((e) => (e.id === exerciceId ? { ...e, nom: propre } : e)) };
+}
+
+// US-33 : pourquoi cet exercice ne se supprime pas, ou null s'il peut l'être.
+// Un PR saisi vient d'une série, donc d'une ligne : seuls les PR de départ sont à regarder en plus.
+export function raisonNonSupprimable(donnees, exerciceId) {
+  if (exerciceDe(donnees, exerciceId)?.estCompetition) return 'Exercice de compétition : il ne se supprime jamais.';
+  const seances = new Set(donnees.lignes.filter((l) => l.exerciceId === exerciceId).map((l) => l.seanceId));
+  const raisons = [];
+  if (donnees.seances.some((s) => seances.has(s.id) && s.blocId)) raisons.push('il sert dans un bloc');
+  else if (seances.size) raisons.push('il sert dans une séance');
+  if (donnees.prDepart.some((p) => p.exerciceId === exerciceId)) raisons.push('il a un PR de départ');
+  return raisons.length ? `Impossible de le supprimer : ${raisons.join(' et ')}.` : null;
+}
+
+export function supprimerExercice(donnees, exerciceId) {
+  const raison = raisonNonSupprimable(donnees, exerciceId);
+  if (raison) throw new Refus('exercice-garde', raison);
+  return { ...donnees, exercices: donnees.exercices.filter((e) => e.id !== exerciceId) };
 }
 
 // La liste des exercices, et le choix proposé dans un sélecteur. type : « force » ou « accessoire ».

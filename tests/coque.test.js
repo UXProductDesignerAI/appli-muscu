@@ -58,8 +58,9 @@ test('Le « + » n\'est que sur Blocs et Exercices ; les entrées à venir sont 
   assert.deepEqual(Object.keys(ECRANS).filter((nom) => ECRANS[nom].plus), ['blocs', 'exercices']);
   assert.equal(ECRANS.accueil.profil, true); // l'icône de profil est à cette place
   const feuille = page.match(/<dialog[\s\S]*?<\/dialog>/)[0];
-  assert.match(feuille, /href="#\/exercices\/nouveau">Nouvel exercice</);
-  for (const entree of ['Nouvelle séance libre', 'Nouveau bloc']) {
+  assert.doesNotMatch(feuille, /exercice/i); // sur Exercices, le « + » ouvre le formulaire sans menu
+  assert.match(lire('app/entete.js'), /ecranDe\(location\.hash\) === 'exercices'\) location\.hash = '#\/exercices\/nouveau'/);
+  for (const entree of ['Nouveau bloc', 'Nouvelle séance libre']) {
     assert.match(feuille, new RegExp(`<button [^>]*disabled>${entree} · bientôt<`), entree);
   }
 });

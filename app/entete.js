@@ -1,5 +1,6 @@
-// L'en-tête : retour, titre, sous-titre, « + » ou profil, et la feuille d'actions du « + ».
-import { ECRANS } from './routes.js';
+// L'en-tête : retour, titre, sous-titre, « + » ou profil. Le « + » dépend de l'écran (US-32) :
+// sur Exercices il ouvre le formulaire, sur Blocs la feuille d'actions.
+import { ECRANS, ecranDe } from './routes.js';
 import { icone } from './icones.js';
 
 const element = (id) => document.getElementById(id);
@@ -18,7 +19,11 @@ export function afficherEntete(nom, sousPage) {
   retour.hidden = !parent;
   if (parent) retour.setAttribute('href', `#/${parent}`);
   element('profil').hidden = !ecran.profil;
-  element('plus').hidden = !(ecran.plus && sousPage === ''); // ni fiche, ni formulaire
+  const plus = element('plus');
+  plus.hidden = !(ecran.plus && sousPage === ''); // ni fiche, ni formulaire
+  plus.setAttribute('aria-label', nom === 'exercices' ? 'Nouvel exercice' : 'Ajouter');
+  if (nom === 'exercices') plus.removeAttribute('aria-haspopup');
+  else plus.setAttribute('aria-haspopup', 'dialog');
 
   const jour = () => new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   if (sousPage === 'nouveau') titrer('Nouvel exercice', 'Exercices');
@@ -30,7 +35,10 @@ export function installerEntete(revenir) {
   for (const place of document.querySelectorAll('[data-icone]')) place.prepend(icone(place.dataset.icone));
   element('retour').addEventListener('click', revenir);
   const feuille = element('feuille');
-  element('plus').addEventListener('click', () => feuille.showModal());
+  element('plus').addEventListener('click', () => {
+    if (ecranDe(location.hash) === 'exercices') location.hash = '#/exercices/nouveau';
+    else feuille.showModal();
+  });
   // Toucher le fond, un lien ou « Fermer » referme la feuille.
   feuille.addEventListener('click', (e) => {
     if (e.target === feuille || e.target.closest('a, [data-fermer]')) feuille.close();

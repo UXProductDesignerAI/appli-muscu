@@ -1,9 +1,11 @@
-// Écran Exercices : liste filtrable, fiche (renommer), ajout.
+// Écran Exercices : liste filtrable, fiche (renommer, supprimer), ajout.
 import { depot, nouvelId } from './donnees.js';
 import { el, champ, nombreFr, messageDe } from './dom.js';
 import { icone } from './icones.js';
 import { titrer } from './entete.js';
-import { listeExercices, ficheExercice, ajouterExercice, renommerExercice } from '../calcul/exercices.js';
+import {
+  listeExercices, ficheExercice, ajouterExercice, renommerExercice, raisonNonSupprimable, supprimerExercice,
+} from '../calcul/exercices.js';
 import { lireNombre } from '../calcul/reglages.js';
 import { estForce, jourLocal } from '../calcul/commun.js';
 import { ZONES, CATEGORIES, MOUVEMENTS, mouvementDeCategorie } from '../stockage/schema.js';
@@ -123,6 +125,39 @@ function formulaireAjout() {
   ];
 }
 
+// Supprimer demande une confirmation dans la page ; sinon, on dit pourquoi c'est impossible.
+function suppression(donnees, exercice) {
+  const raison = raisonNonSupprimable(donnees, exercice.id);
+  if (raison) return el('p', { class: 'carte discret' }, raison);
+  const zone = el('div', { class: 'carte' });
+  const erreur = el('p', { class: 'erreur', role: 'alert' });
+  const proposer = () => {
+    const bouton = el('button', { type: 'button', class: 'bouton', onclick: confirmer }, 'Supprimer l\'exercice');
+    zone.replaceChildren(bouton);
+    return bouton;
+  };
+  const supprimer = async () => {
+    try {
+      await depot.ecrire((d) => supprimerExercice(d, exercice.id));
+      // La liste prend la place de la fiche : « retour » ne revient pas sur un exercice disparu.
+      history.replaceState(history.state, '', '#/exercices');
+      dispatchEvent(new HashChangeEvent('hashchange'));
+    } catch (e) {
+      erreur.textContent = messageDe(e);
+    }
+  };
+  function confirmer() {
+    const annuler = el('button', { type: 'button', class: 'bouton', onclick: () => proposer().focus() }, 'Ne rien faire');
+    zone.replaceChildren(el('div', { class: 'encadre' },
+      el('p', {}, `Supprimer « ${document.getElementById('titre').textContent} » ?`),
+      el('button', { type: 'button', class: 'bouton', onclick: supprimer }, 'Supprimer'),
+      annuler), erreur);
+    annuler.focus();
+  }
+  proposer();
+  return zone;
+}
+
 function fiche(donnees, id) {
   const { exercice, dansBlocEnCours, record, joursDepuis } = ficheExercice(donnees, id, jourLocal(new Date()));
   if (!exercice) {
@@ -161,6 +196,7 @@ function fiche(donnees, id) {
       champ('Renommer', nom),
       el('button', { type: 'submit', class: 'bouton' }, 'Enregistrer le nom'),
       message),
+    suppression(donnees, exercice),
   ];
   contenu.titre = exercice.nom;
   return contenu;

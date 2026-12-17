@@ -3,7 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fabrique, tableauFactice, unRMInventes } from './fabrique.js';
 import { donneesVides, verifier, unRMDe, prDeDepart, ZONES } from '../stockage/schema.js';
-import { ajouterExercice, renommerExercice, listeExercices, ficheExercice } from '../calcul/exercices.js';
+import {
+  ajouterExercice, renommerExercice, listeExercices, ficheExercice, raisonNonSupprimable, supprimerExercice,
+} from '../calcul/exercices.js';
 import { changer1RM, changerCoefficient, changerCaseRPE, lireNombre } from '../calcul/reglages.js';
 import { suggestionPoids } from '../calcul/charges.js';
 import { tableauPR } from '../calcul/pr.js';
@@ -129,4 +131,39 @@ test('La fiche dit le bloc en cours, le record, et les jours depuis la dernière
   assert.deepEqual(dehors.record, { charge: 50, reps: 10 });
   assert.deepEqual(ficheExercice(d, 'curl', '2030-03-04'),
     { exercice: d.exercices.find((e) => e.id === 'curl'), dansBlocEnCours: false, record: null, joursDepuis: null });
+});
+
+const refuse = (donnees, id, phrase) => {
+  assert.equal(raisonNonSupprimable(donnees, id), phrase);
+  assert.throws(() => supprimerExercice(donnees, id), { name: 'Refus', message: phrase });
+};
+
+test('Un exercice ajouté à la main et jamais utilisé se supprime, et quitte la liste (US-33).', () => {
+  const avec = ajouterExercice(jeu(), { nom: 'Essai inventé', categorie: 'A', zones: ['dos'] }, { nouvelId: () => 'essai' });
+  assert.equal(raisonNonSupprimable(avec, 'essai'), null);
+  const apres = verifier(supprimerExercice(avec, 'essai'));
+  assert.deepEqual(apres, jeu()); // rien d'autre ne bouge
+  assert.ok(!listeExercices(apres).some((e) => e.id === 'essai'));
+});
+
+test('Un exercice utilisé dans un bloc, une séance libre ou un PR de départ reste, et l\'appli dit pourquoi.', () => {
+  const donnees = jeu();
+  refuse(donnees, 'rowing', 'Impossible de le supprimer : il sert dans un bloc.');
+  const libre = structuredClone(donnees);
+  libre.seances.push({ id: 'sl', libre: true });
+  libre.lignes.push({ id: 'll', seanceId: 'sl', exerciceId: 'curl', ordre: 1 });
+  refuse(verifier(libre), 'curl', 'Impossible de le supprimer : il sert dans une séance.');
+  const pr = structuredClone(donnees);
+  pr.prDepart.push({ exerciceId: 'gainage', reps: 1, charge: 10 });
+  refuse(verifier(pr), 'gainage', 'Impossible de le supprimer : il a un PR de départ.');
+  pr.prDepart.push({ exerciceId: 'rowing', reps: 1, charge: 10 });
+  refuse(verifier(pr), 'rowing', 'Impossible de le supprimer : il sert dans un bloc et il a un PR de départ.');
+});
+
+test('Les trois exercices de compétition ne se suppriment jamais, même inutilisés.', () => {
+  const donnees = { ...jeu(), lignes: [], series: [], prDepart: [] };
+  for (const id of ['squat', 'couche', 'terre']) {
+    refuse(donnees, id, 'Exercice de compétition : il ne se supprime jamais.');
+  }
+  assert.equal(raisonNonSupprimable(donnees, 'squatPause'), null);
 });
