@@ -5,7 +5,6 @@ import { ecranExercices } from './exercices.js';
 import { ecranReglages } from './reglages.js';
 import { afficherEntete, installerEntete, titrer } from './entete.js';
 import { demanderDurable } from '../stockage/durable.js';
-import { mesurer, suivreEcran } from './ecran.js';
 
 // Nombre d'écrans parcourus, pour que « Retour » revienne d'où l'on vient.
 let profondeur = history.state?.profondeur ?? 0;
@@ -28,6 +27,20 @@ async function remplir(nom, sousPage, annonce) {
   if (numero !== demande) return;
   document.getElementById(`contenu-${nom}`).replaceChildren(...noeuds);
   if (noeuds.titre) titrer(noeuds.titre, 'Fiche exercice');
+}
+
+// Hauteurs réelles sur l'appareil : une capture d'écran suffit pour vérifier la barre du bas.
+function mesurer() {
+  const nav = document.querySelector('nav');
+  const barre = nav.getBoundingClientRect();
+  const installee = matchMedia('(display-mode: standalone)').matches;
+  document.getElementById('mesures').textContent = [
+    `hauteur ${screen.height}`, `fenêtre ${innerHeight}`,
+    `haut de la barre ${Math.round(barre.top)}`, `hauteur de la barre ${Math.round(barre.height)}`,
+    `bas de la barre ${Math.round(barre.bottom)}`,
+    `marge sous les onglets ${Math.round(parseFloat(getComputedStyle(nav).paddingBottom))}`,
+    installee ? 'appli installée' : 'navigateur',
+  ].join(' · ');
 }
 
 function afficher(deplacerFocus) {
@@ -56,6 +69,8 @@ addEventListener('hashchange', () => {
   afficher(true);
 });
 
+addEventListener('resize', mesurer);
+
 installerEntete((evenement) => {
   if (profondeur === 0) return; // rien derrière : on suit le lien
   evenement.preventDefault();
@@ -63,6 +78,5 @@ installerEntete((evenement) => {
 });
 
 if (history.state === null) history.replaceState({ profondeur: 0 }, '');
-suivreEcran();
 afficher(false);
 demanderDurable();

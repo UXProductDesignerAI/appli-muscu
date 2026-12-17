@@ -158,7 +158,7 @@ test('Les couleurs du thème ont un contraste suffisant.', () => {
   exiger(4.5, [
     ['texte', 'fond'], ['texte', 'carte'], ['texte', 'puce'], ['texte', 'onglet-actif'], ['texte', 'champ'],
     ['texte', 'a-completer'], ['texte', 'jauge-vide'], ['discret', 'fond'], ['discret', 'carte'],
-    ['discret', 'jauge-vide'], ['sur-principal', 'principal'], ['sur-fort', 'fort'], ['sur-vert', 'vert-clair'], ['sur-statut', 'bande-statut'],
+    ['discret', 'jauge-vide'], ['sur-principal', 'principal'], ['sur-fort', 'fort'], ['sur-vert', 'vert-clair'],
   ]);
   // Les éléments d'interface : « + » et son icône, bords de champs, jauge, sélection, contour de focus.
   exiger(3, [

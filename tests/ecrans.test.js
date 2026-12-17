@@ -149,18 +149,29 @@ test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dép
       }
     }
 
-    // Libellés des onglets entiers, et la ligne « Écran » donne de quoi vérifier sur une capture.
-    await js('location.hash = "#/reglages"');
-    await attendre(reglages);
-    assert.ok(await js(`[...document.querySelectorAll('nav a')].every((a) =>
-      a.scrollHeight <= a.clientHeight && a.getBoundingClientRect().bottom <= innerHeight)`), 'libellés coupés');
+    // Bas de la barre = hauteur de la fenêtre, à plusieurs hauteurs ; l'en-tête reste, le milieu défile.
+    await js('document.getElementById("nouvelle-version").hidden = true'); // laissé ouvert juste avant
+    for (const hauteur of [568, 728, 762]) {
+      await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: hauteur, deviceScaleFactor: 1, mobile: true });
+      await js('location.hash = "#/reglages"');
+      await attendre(reglages);
+      await attendre(`innerHeight === ${hauteur}`);
+      const vu = await js(`(() => {
+        const main = document.querySelector('main');
+        main.scrollTop = 1e6;
+        const barre = document.querySelector('nav').getBoundingClientRect();
+        return { bas: barre.bottom, hauteur: barre.height, defile: main.scrollTop > 0,
+          entete: document.getElementById('entete').getBoundingClientRect().top,
+          page: scrollY + document.body.scrollTop,
+          libelles: [...document.querySelectorAll('nav a')].every((a) => a.scrollHeight <= a.clientHeight) };
+      })()`);
+      assert.deepEqual(vu, { bas: hauteur, hauteur: 80, defile: true, entete: 0, page: 0, libelles: true }, `hauteur ${hauteur}`);
+    }
+    // La ligne « Écran » donne de quoi vérifier sur une capture.
+    await attendre('document.getElementById("mesures").textContent.includes("fenêtre 762")');
     const ligne = await js('document.getElementById("mesures").textContent');
-    for (const mot of ['fenêtre 700', 'haut de la barre 620', 'hauteur de la barre 80', 'bas de la barre 700',
-      'marge sous les onglets 19', 'marge retirée non']) assert.ok(ligne.includes(mot), `${mot} : ${ligne}`);
-    // Marge retirée (Chrome n'a pas de zone sûre : on pose la marque à la main).
-    assert.equal(await js(`(() => { document.documentElement.toggleAttribute('data-sans-marge-bas', true);
-      const h = document.querySelector('nav').getBoundingClientRect().height;
-      document.documentElement.removeAttribute('data-sans-marge-bas'); return h; })()`), 80);
+    for (const mot of ['hauteur 762', 'haut de la barre 682', 'hauteur de la barre 80', 'bas de la barre 762',
+      'marge sous les onglets 19']) assert.ok(ligne.includes(mot), `${mot} : ${ligne}`);
 
     // Puces de zones : de vraies cases cachées, au moins 44 px, l'état choisi visible sans la couleur.
     await js('location.hash = "#/exercices"');

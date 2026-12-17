@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { racine } from '../outils/empreinte.js';
 import { ECRANS } from '../app/routes.js';
-import { margeDuBasInutile } from '../app/ecran.js';
 
 const lire = (chemin) => readFileSync(new URL(chemin, racine), 'utf8');
 const page = lire('index.html');
@@ -16,11 +15,10 @@ test('Aucune couleur, aucun rayon, aucune taille en dur hors de la feuille de va
   assert.deepEqual(style.match(/\d*\.?\d+(px|rem|em|pt)\b/g) ?? [], []);
   assert.doesNotMatch(page, /<style|\sstyle=/);
   // Seule exception : la couleur donnée au système, où une variable est impossible.
-  // C'est le blanc de la barre du bas, pour que la bande sous la fenêtre se confonde avec elle.
-  const carte = lire('app/theme.css').match(/--carte: (#[0-9a-f]{6});/)[1];
-  assert.ok(page.includes(`<meta name="theme-color" content="${carte}">`));
+  const fond = lire('app/theme.css').match(/--fond: (#[0-9a-f]{6});/)[1];
+  assert.ok(page.includes(`<meta name="theme-color" content="${fond}">`));
   const manifeste = JSON.parse(lire('manifest.webmanifest'));
-  assert.deepEqual([manifeste.theme_color, manifeste.background_color], [carte, carte]);
+  assert.deepEqual([manifeste.theme_color, manifeste.background_color], [fond, fond]);
   const couleur = /#[0-9a-f]{6}\b|#[0-9a-f]{3}\b(?![\w/-])|\b(rgb|hsl)a?\(/i;
   assert.doesNotMatch(page.replace(/<meta name="theme-color"[^>]*>/, ''), couleur, 'index.html');
   for (const f of scripts) {
@@ -36,24 +34,15 @@ test('Le « + » et les boutons principaux partagent le même violet, réglé da
   }
 });
 
-test('La page suit la fenêtre visible, jamais une hauteur plus grande qu\'elle.', () => {
-  const style = lire('app/style.css');
-  assert.match(style, /body \{[^}]*position: fixed;\s*inset: 0;/);
-  assert.doesNotMatch(style, /\d(d|l|s)?vh\b/);
-  assert.match(style, /html \{[^}]*background: var\(--carte\)/);
-});
-
-test('La marge du bas n\'est retirée que si la fenêtre s\'arrête déjà au-dessus de la barre d\'accueil.', () => {
-  const iphone = { installee: true, ecran: 812, fenetre: 762, largeur: 375, zoneBas: 34 };
-  assert.equal(margeDuBasInutile(iphone), true);
-  const gardee = [
-    { fenetre: 812 },                    // défaut corrigé : la fenêtre va jusqu'en bas
-    { fenetre: 790 },                    // moins que la zone sûre sous la fenêtre
-    { installee: false },                // Safari
-    { fenetre: 325, largeur: 812 },      // téléphone couché
-    { zoneBas: 0 },                      // iPhone à bouton
-  ];
-  for (const cas of gardee) assert.equal(margeDuBasInutile({ ...iphone, ...cas }), false, JSON.stringify(cas));
+test('La coque est une colonne simple, sans aucun calcul d\'écran.', () => {
+  assert.match(page, /<meta name="viewport" content="width=device-width, initial-scale=1">/);
+  assert.match(page, /<meta name="apple-mobile-web-app-status-bar-style" content="default">/);
+  const style = lire('app/style.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(style, /safe-area|position: fixed|inset:|\d(d|l|s)?vh\b/);
+  assert.match(style, /html \{ height: 100%;/);
+  assert.match(style, /body \{\s*height: 100%;[^}]*flex-direction: column;/);
+  const ordre = ['<header id="entete">', '<main>', '<nav '].map((b) => page.indexOf(b));
+  assert.ok(ordre[0] > 0 && ordre[0] < ordre[1] && ordre[1] < ordre[2], 'en-tête, milieu, barre');
 });
 
 test('La barre du bas a quatre onglets, chacun avec une icône dessinée et un libellé.', () => {
