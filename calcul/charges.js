@@ -5,7 +5,8 @@ import { estForce, saisi } from './commun.js';
 
 export const arrondi = (kg) => Math.round(kg / 2.5 + 1e-9) * 2.5;
 
-export function suggestionPoids({ exercice, ligne, tableauRPE, unRM }) {
+// Le détail sert à montrer le calcul à l'écran. null = pas de suggestion.
+export function detailSuggestion({ exercice, ligne, tableauRPE, unRM }) {
   const { repsMin, repsMax, rpe } = ligne;
   if (!estForce(exercice) || !saisi(exercice.coefficient) && !exercice.estCompetition) return null;
   if (!saisi(repsMin) || repsMin !== repsMax || !Number.isInteger(repsMin) || repsMin < 1 || repsMin > 10) return null;
@@ -14,5 +15,8 @@ export function suggestionPoids({ exercice, ligne, tableauRPE, unRM }) {
   const reference = unRM[exercice.mouvement];
   if (!saisi(pourcentage) || !saisi(reference)) return null;
   const coefficient = exercice.estCompetition ? 1 : exercice.coefficient;
-  return arrondi((pourcentage / 100) * reference * coefficient);
+  const brut = (pourcentage / 100) * reference * coefficient;
+  return { pourcentage, reference, coefficient, brut, kg: arrondi(brut) };
 }
+
+export const suggestionPoids = (contexte) => detailSuggestion(contexte)?.kg ?? null;

@@ -60,9 +60,8 @@ test('Le « + » n\'est que sur Blocs et Exercices ; les entrées à venir sont 
   const feuille = page.match(/<dialog[\s\S]*?<\/dialog>/)[0];
   assert.doesNotMatch(feuille, /exercice/i); // sur Exercices, le « + » ouvre le formulaire sans menu
   assert.match(lire('app/entete.js'), /ecranDe\(location\.hash\) === 'exercices'\) location\.hash = '#\/exercices\/nouveau'/);
-  for (const entree of ['Nouveau bloc', 'Nouvelle séance libre']) {
-    assert.match(feuille, new RegExp(`<button [^>]*disabled>${entree} · bientôt<`), entree);
-  }
+  assert.match(feuille, /<a class="bouton" href="#\/blocs\/nouveau">Nouveau bloc<\/a>/);
+  assert.match(feuille, /<button [^>]*disabled>Nouvelle séance libre · bientôt</);
 });
 
 test('Les champs de nombres demandent le clavier numérique de l\'iPhone.', () => {

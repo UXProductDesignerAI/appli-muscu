@@ -56,15 +56,11 @@
   </section>
 
   <section data-ecran="blocs" aria-labelledby="titre" hidden>
-    <p class="carte discret">À venir</p>
-    <div class="actions">
-      <a class="bouton" href="#/edition">Édition</a>
-      <a class="carte ligne-lien" href="#/historique">Historique des séances</a>
-    </div>
+    <div id="contenu-blocs" class="contenu"></div>
   </section>
 
   <section data-ecran="edition" aria-labelledby="titre" hidden>
-    <p class="carte discret">À venir</p>
+    <div id="contenu-edition" class="contenu"></div>
   </section>
 
   <section data-ecran="exercices" aria-labelledby="titre" hidden>
@@ -88,7 +84,7 @@
 </main>
 
 <dialog id="feuille" aria-label="Ajouter">
-  <button type="button" class="bouton" disabled>Nouveau bloc · bientôt</button>
+  <a class="bouton" href="#/blocs/nouveau">Nouveau bloc</a>
   <button type="button" class="bouton" disabled>Nouvelle séance libre · bientôt</button>
   <button type="button" class="bouton" data-fermer>Fermer</button>
 </dialog>

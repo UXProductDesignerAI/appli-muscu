@@ -179,7 +179,7 @@ test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dép
     await js('document.getElementById("plus").click()');
     assert.deepEqual(await js(`[...document.querySelectorAll('#feuille[open] a, #feuille[open] button')]
       .map((e) => [e.textContent, e.disabled])`),
-    [['Nouveau bloc · bientôt', true], ['Nouvelle séance libre · bientôt', true], ['Fermer', false]]);
+    [['Nouveau bloc', null], ['Nouvelle séance libre · bientôt', true], ['Fermer', false]]);
     await js('document.getElementById("feuille").close(); location.hash = "#/exercices"');
     await attendre(liste);
     const nombreAvant = await js('document.querySelectorAll(".tuile").length');
@@ -203,6 +203,69 @@ test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dép
     await js('location.hash = "#/exercices/squat"');
     await attendre('document.querySelector("#contenu-exercices")?.textContent.includes("il ne se supprime jamais")');
     assert.equal(await js(`!!(${bouton("Supprimer l'exercice")})`), false);
+
+    // Le programme, de bout en bout : bloc, séance, ligne avec suggestion, semaines 2 à 4, copie, suppressions.
+    const dans = (ecran, texte) => `[...document.querySelectorAll('#contenu-${ecran} button, #contenu-${ecran} a')]
+      .find((b) => b.textContent === ${JSON.stringify(texte)})`;
+    const toucher = async (ecran, texte) => {
+      await attendre(`!!(${dans(ecran, texte)})`);
+      await js(`${dans(ecran, texte)}.click()`);
+    };
+    const verifierEcran = async (nom) => {
+      for (const largeur of [375, 320]) {
+        await taille(largeur);
+        assert.deepEqual((await js(MESURE)).defauts, [], `${nom} (${largeur})`);
+      }
+    };
+    const titre = (texte) => attendre(`document.getElementById('titre').textContent === ${JSON.stringify(texte)}`);
+
+    await js('location.hash = "#/blocs"');
+    await attendre('location.hash === "#/blocs" && !document.getElementById("plus").hidden');
+    await js('document.getElementById("plus").click()');
+    await js(`document.querySelector('#feuille a').click()`);
+    await titre('Nouveau bloc');
+    await attendre('!!document.querySelector("#contenu-blocs form")');
+    await verifierEcran('nouveau bloc');
+    await js(`document.querySelector('#contenu-blocs input').value = 'Bloc inventé';
+      document.querySelector('#contenu-blocs form').requestSubmit()`);
+    await titre('Bloc inventé');
+    await toucher('blocs', 'Ajouter une séance');
+    await titre('Séance 1');
+    await toucher('edition', 'Ajouter une ligne');
+    await attendre('!!document.querySelector("#contenu-edition form")');
+    // Squat, 3 x 4 à RPE 7 : tableau et 1RM de l'exemple inventé.
+    await js(`{
+      const [exercice] = document.querySelectorAll('#contenu-edition select');
+      exercice.value = 'squat'; exercice.dispatchEvent(new Event('input'));
+      const [series, reps, , rpe] = document.querySelectorAll('#contenu-edition form input');
+      for (const [c, v] of [[series, '3'], [reps, '4'], [rpe, '7']]) { c.value = v; c.dispatchEvent(new Event('input')); }
+    }`);
+    assert.equal(await js('document.querySelector(".suggestion p").textContent'), 'Suggestion : 77,5 kg'.replace('77,5', await js(`
+      import('./calcul/charges.js').then((m) => String(m.arrondi(0.39 * 200)).replace('.', ','))`)));
+    await verifierEcran('nouvelle ligne');
+    await js('document.querySelector(".suggestion button").click()');
+    await js('document.querySelector("#contenu-edition form").requestSubmit()');
+    await titre('Séance 1');
+    await attendre('document.querySelector("#contenu-edition")?.textContent.includes("3 × 4 · RPE 7 · 77,5 kg")');
+    await toucher('edition', 'Supprimer');
+    await verifierEcran('séance');
+    await toucher('edition', 'Ne rien faire');
+    await js('history.back()');
+    await titre('Bloc inventé');
+    await toucher('blocs', 'Créer les semaines 2 à 4');
+    await toucher('blocs', 'Créer');
+    await attendre('document.querySelector("#contenu-blocs").textContent.includes("Bloc : 4,08 t")');
+    await toucher('blocs', 'S4');
+    await attendre('document.querySelector("#contenu-blocs").textContent.includes("RPE 8,5")');
+    await toucher('blocs', 'Supprimer le bloc');
+    await verifierEcran('bloc');
+    await toucher('blocs', 'Ne rien faire');
+    await toucher('blocs', 'Copier ce bloc');
+    await titre('Bloc inventé (copie)');
+    await toucher('blocs', 'Supprimer le bloc');
+    await toucher('blocs', 'Supprimer');
+    await attendre('location.hash === "#/blocs" && document.querySelectorAll("#contenu-blocs .tuile").length === 1');
+    await verifierEcran('liste des blocs');
 
     // Puces de zones : de vraies cases cachées, au moins 44 px, l'état choisi visible sans la couleur.
     await js('location.hash = "#/exercices"');

@@ -126,6 +126,9 @@ test('Les huit écrans existent et sont tous accessibles depuis l\'accueil.', ()
   );
   assert.deepEqual(Object.keys(sections).sort(), Object.keys(ECRANS).sort());
   assert.equal(Object.keys(ECRANS).length, 8);
+  // La liste des blocs est construite par le code : son lien vers l'historique est lu là.
+  assert.match(lire('app/blocs.js'), /href: '#\/historique'/);
+  sections.blocs.push('historique');
   const barre = liens(page.match(/<nav[\s\S]*<\/nav>/)[0]);
   const profil = liens(page.match(/<a [^>]*id="profil"[^>]*>/)[0]); // en-tête de l'accueil
   assert.ok(ECRANS.accueil.profil);

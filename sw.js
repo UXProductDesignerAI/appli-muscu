@@ -1,6 +1,6 @@
 // Garde une copie de l'appli pour qu'elle s'ouvre sans réseau.
 // Après toute modification d'un fichier de l'appli : « npm run version » (un test le vérifie).
-const VERSION = '2026-12-17-c91cae4f';
+const VERSION = '2026-12-17-ae68e56f';
 
 const PREFIXE = 'appli-muscu-';
 const COPIE = PREFIXE + VERSION;
@@ -11,6 +11,7 @@ const FICHIERS = [
   'icon-180.png',
   'icon-512.png',
   'app/app.js',
+  'app/blocs.js',
   'app/donnees.js',
   'app/dom.js',
   'app/entete.js',

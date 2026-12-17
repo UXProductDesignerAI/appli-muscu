@@ -185,6 +185,12 @@ dt { color: var(--discret); font-size: var(--secondaire); line-height: var(--lig
 dd { margin: 0 0 var(--e3); }
 dd:last-child { margin: 0; }
 
+/* Programme : petits boutons côte à côte, cartes de lignes. */
+.rangee { display: flex; flex-wrap: wrap; gap: var(--e2); margin-bottom: var(--e2); }
+.rangee .bouton { flex: 1; width: auto; }
+.liste .carte h2 { margin-top: 0; }
+.estimation p { margin-bottom: var(--e2); }
+
 /* Barre du bas */
 nav {
   display: flex;
