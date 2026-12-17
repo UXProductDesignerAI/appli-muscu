@@ -16,11 +16,6 @@ body {
   line-height: var(--ligne-corps);
   overflow-wrap: anywhere;
 }
-/* Appli installée sur iPhone : « inset: 0 » s'arrête avant le bas de l'écran (défaut de WebKit).
-   On part du haut et on prend toute la hauteur. Dans Safari, rien ne change. */
-@media (display-mode: standalone) {
-  body { bottom: auto; height: 100vh; }
-}
 /* Sert seulement à lire les zones sûres, pour la ligne « Écran » des Réglages. */
 #sonde { position: fixed; visibility: hidden; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
 p { margin: 0 0 var(--e3); }
@@ -217,6 +212,8 @@ nav a {
   text-align: center;
   text-decoration: none;
 }
+/* La fenêtre s'arrête déjà au-dessus de la barre d'accueil (voir ecran.js) : marge normale seulement. */
+:root[data-sans-marge-bas] nav { padding-bottom: calc(var(--h-barre) - var(--h-onglet) - var(--e2)); }
 /* Onglet actif : fond et gras, pas seulement la couleur. */
 nav a[aria-current] { background: var(--onglet-actif); color: var(--texte); font-weight: 700; }
 
@@ -231,6 +228,7 @@ dialog {
   background: var(--carte);
   color: var(--texte);
 }
+:root[data-sans-marge-bas] dialog { padding-bottom: var(--e4); }
 dialog::backdrop { background: var(--voile); }
 dialog .bouton { margin-bottom: var(--e2); gap: var(--e2); }
 

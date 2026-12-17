@@ -149,6 +149,19 @@ test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dép
       }
     }
 
+    // Libellés des onglets entiers, et la ligne « Écran » donne de quoi vérifier sur une capture.
+    await js('location.hash = "#/reglages"');
+    await attendre(reglages);
+    assert.ok(await js(`[...document.querySelectorAll('nav a')].every((a) =>
+      a.scrollHeight <= a.clientHeight && a.getBoundingClientRect().bottom <= innerHeight)`), 'libellés coupés');
+    const ligne = await js('document.getElementById("mesures").textContent');
+    for (const mot of ['fenêtre 700', 'haut de la barre 620', 'hauteur de la barre 80', 'bas de la barre 700',
+      'marge sous les onglets 19', 'marge retirée non']) assert.ok(ligne.includes(mot), `${mot} : ${ligne}`);
+    // Marge retirée (Chrome n'a pas de zone sûre : on pose la marque à la main).
+    assert.equal(await js(`(() => { document.documentElement.toggleAttribute('data-sans-marge-bas', true);
+      const h = document.querySelector('nav').getBoundingClientRect().height;
+      document.documentElement.removeAttribute('data-sans-marge-bas'); return h; })()`), 80);
+
     // Puces de zones : de vraies cases cachées, au moins 44 px, l'état choisi visible sans la couleur.
     await js('location.hash = "#/exercices"');
     await attendre(liste);
