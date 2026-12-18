@@ -8,6 +8,7 @@ import { Refus, unRMDe } from '../stockage/schema.js';
 // Seul le programme est recopié : ni date, ni heure, ni note de séance, ni « sauté ».
 const programmeSeance = ({ numero }) => ({ libre: false, numero });
 const programmeLigne = ({ saute, ...ligne }) => ligne;
+const deuxDecimales = (n) => Math.round(n * 100) / 100;
 
 export function genererSemaines(donnees, blocId, nombreSemaines, { tableauRPE, unRM, nouvelId }) {
   const existantes = seancesDuBloc(donnees, blocId);
@@ -25,8 +26,18 @@ export function genererSemaines(donnees, blocId, nombreSemaines, { tableauRPE, u
         if (saisi(origine.rpe)) {
           ligne.rpe = Math.min(10, origine.rpe + (origine.pasRpe ?? 0.5) * (semaine - 1));
         }
-        // Force : les kilos découlent du RPE. Calcul impossible = case laissée vide.
-        if (estForce(exercice)) ligne.chargeCible = suggestionPoids({ exercice, ligne, tableauRPE, unRM });
+        if (saisi(origine.chargeCible) && origine.chargeManuelle) {
+          // Charge saisie à la main (US-36) : elle passe avant le tableau, plus la hausse par semaine.
+          const hausse = (origine.pasCharge ?? 0) * (semaine - 1);
+          ligne.chargeCible = deuxDecimales(origine.chargeCible + hausse);
+          if (saisi(origine.chargeCibleMax)) ligne.chargeCibleMax = deuxDecimales(origine.chargeCibleMax + hausse);
+        } else {
+          delete ligne.chargeCibleMax;
+          delete ligne.pasCharge;
+          delete ligne.chargeManuelle;
+          // Force : les kilos découlent du RPE. Calcul impossible = case laissée vide.
+          if (estForce(exercice)) ligne.chargeCible = suggestionPoids({ exercice, ligne, tableauRPE, unRM });
+        }
         lignes.push(ligne);
       }
     }
@@ -125,6 +136,9 @@ export function enregistrerLigne(donnees, seanceId, ligneId, saisie, { nouvelId 
   const { exerciceId, seriesPrevues, repsMin } = saisie;
   const repsMax = saisie.repsMax ?? repsMin;
   const rpe = optionnel(saisie.rpe);
+  const charge = optionnel(saisie.chargeCible);
+  const chargeMax = optionnel(saisie.chargeCibleMax);
+  const pasCharge = optionnel(saisie.pasCharge);
   const pasRpe = saisie.pasRpe ?? 0.5;
   const refuser = (message) => { throw new Refus('ligne', message); };
   if (!exerciceDe(donnees, exerciceId)) refuser('Choisissez un exercice.');
@@ -134,15 +148,26 @@ export function enregistrerLigne(donnees, seanceId, ligneId, saisie, { nouvelId 
   if (rpe !== null && !(rpe >= 1 && rpe <= 10 && Number.isInteger(rpe * 2))) refuser('RPE : de 1 à 10, par demi-points.');
   if (!(pasRpe >= 0 && pasRpe <= 5 && Number.isInteger(pasRpe * 2))) refuser('Hausse de RPE : par demi-points, 0 ou plus.');
 
+  if (charge === null && (chargeMax !== null || pasCharge !== null)) {
+    refuser('Charge max et hausse de charge : saisissez d\'abord la charge cible.');
+  }
+  if (chargeMax !== null && !(chargeMax >= charge)) refuser('Charge max : au moins égale à la charge cible.');
+  if (pasCharge !== null && !(pasCharge >= 0)) refuser('Hausse de charge : 0 ou plus.');
+
   const autres = lignesDe(donnees, seanceId);
   const ancienne = autres.find((l) => l.id === ligneId);
   if (ligneId && !ancienne) refuser('Cette ligne n\'existe plus.');
   const ligne = {
     ...(ancienne ?? { id: nouvelId(), seanceId, ordre: (autres.at(-1)?.ordre ?? 0) + 1 }),
     exerciceId, seriesPrevues, repsMin, repsMax, rpe, pasRpe,
-    chargeCible: optionnel(saisie.chargeCible),
+    chargeCible: charge,
+    chargeCibleMax: chargeMax,
+    pasCharge,
     note: (saisie.note ?? '').trim(),
   };
+  // « À la main » : la charge passe avant le tableau RPE à la génération (US-36).
+  if (saisie.chargeManuelle && charge !== null) ligne.chargeManuelle = true;
+  else delete ligne.chargeManuelle;
   const lignes = ancienne ? donnees.lignes.map((l) => (l.id === ligneId ? ligne : l)) : [...donnees.lignes, ligne];
   return { ...donnees, lignes };
 }
@@ -221,4 +246,31 @@ export function supprimerBloc(donnees, blocId) {
     blocs = blocs.map((b, i) => (i === blocs.length - 1 ? { ...b, etat: 'en cours' } : b));
   }
   return { ...sansSeances(donnees, new Set(seancesDuBloc(donnees, blocId).map((s) => s.id))), blocs };
+}
+
+// Régénérer (US-35) : les semaines 2 à N sans aucune saisie sont retirées puis recréées d'après la semaine 1.
+// Une semaine où une séance a une saisie est gardée entière.
+export function planRegeneration(donnees, blocId, { nouvelId }) {
+  const seances = seancesDuBloc(donnees, blocId);
+  const semaines = [...new Set(seances.filter((s) => s.semaine > 1).map((s) => s.semaine))].sort((a, b) => a - b);
+  const avecSaisie = semaines.filter((w) => seances.some((s) => s.semaine === w && notee(donnees, s.id)));
+  const aRemplacer = seances.filter((s) => s.semaine > 1 && !avecSaisie.includes(s.semaine));
+  const retirees = new Set(aRemplacer.map((s) => s.id));
+  const compter = (ids) => donnees.lignes.filter((l) => ids.has(l.seanceId)).length;
+  const gardees = new Set(seances.filter((s) => avecSaisie.includes(s.semaine)).map((s) => s.id));
+  const neuf = planGeneration(sansSeances(donnees, retirees), blocId, { nouvelId });
+  return {
+    ...neuf,
+    retirerSeances: [...retirees],
+    lignesRemplacees: compter(retirees),
+    lignesGardees: compter(gardees),
+    semainesRemplacees: semaines.filter((w) => !avecSaisie.includes(w)),
+    semainesGardees: avecSaisie,
+  };
+}
+
+export function regenererDansBloc(donnees, blocId, { nouvelId }) {
+  const plan = planRegeneration(donnees, blocId, { nouvelId });
+  const base = sansSeances(donnees, new Set(plan.retirerSeances));
+  return { ...base, seances: [...base.seances, ...plan.seances], lignes: [...base.lignes, ...plan.lignes] };
 }

@@ -4,7 +4,7 @@ import { depot, nouvelId } from './donnees.js';
 import { el, champ, nombreFr, messageDe } from './dom.js';
 import {
   creerBloc, ajouterCopie, ajouterSeance, enregistrerLigne, deplacerLigne, planSuppression, appliquerSuppression,
-  planGeneration, genererDansBloc, raisonSeanceGardee, supprimerSeance, raisonBlocGarde, supprimerBloc,
+  planRegeneration, regenererDansBloc, raisonSeanceGardee, supprimerSeance, raisonBlocGarde, supprimerBloc,
   SEMAINES_MAX,
 } from '../calcul/blocs.js';
 import { detailSuggestion } from '../calcul/charges.js';
@@ -78,7 +78,8 @@ const repsTexte = (l) => (l.repsMin === l.repsMax ? `${l.repsMin}` : `${l.repsMi
 const resumeLigne = (l) => [
   `${l.seriesPrevues} × ${repsTexte(l)}`,
   saisi(l.rpe) && `RPE ${nombreFr(l.rpe)}`,
-  saisi(l.chargeCible) ? `${nombreFr(l.chargeCible)} kg` : 'sans charge',
+  saisi(l.chargeCible)
+    ? `${nombreFr(l.chargeCible)}${saisi(l.chargeCibleMax) ? `-${nombreFr(l.chargeCibleMax)}` : ''} kg` : 'sans charge',
 ].filter(Boolean).join(' · ');
 
 function estimation(donnees, blocId, semaine, detaillee) {
@@ -152,19 +153,25 @@ function carteSeance(donnees, seance) {
 }
 
 function generation(donnees, bloc, rafraichir) {
-  return avecConfirmation(`Créer les semaines 2 à ${bloc.semaines}`, (erreur) => {
-    const plan = planGeneration(donnees, bloc.id, { nouvelId });
-    const gardees = plan.gardees.length
-      ? `Déjà remplies, laissées telles quelles : semaine ${plan.gardees.join(', ')}.` : '';
-    if (!plan.semaines.length) return { texte: ['Rien à créer.', gardees].filter(Boolean), choix: [] };
+  const existe = seancesDuBloc(donnees, bloc.id).some((s) => s.semaine > 1);
+  const verbe = existe ? 'Régénérer' : 'Créer';
+  const lesSemaines = (liste) => `${liste.length > 1 ? 'semaines' : 'semaine'} ${liste.join(', ')}`;
+  return avecConfirmation(`${verbe} les semaines 2 à ${bloc.semaines}`, (erreur) => {
+    const plan = planRegeneration(donnees, bloc.id, { nouvelId });
+    const gardees = plan.semainesGardees.length
+      ? `Garde ${pluriel(plan.lignesGardees, 'ligne')} : ${lesSemaines(plan.semainesGardees)}, déjà notée.` : '';
+    if (!plan.semaines.length) return { texte: ['Rien à faire.', gardees].filter(Boolean), choix: [] };
     return {
       texte: [
-        `Copier la semaine 1 vers la semaine ${plan.semaines.join(', ')}, avec la hausse de RPE de chaque ligne.`,
+        existe
+          ? `Remplace ${pluriel(plan.lignesRemplacees, 'ligne')} : ${lesSemaines(plan.semainesRemplacees)}, recréée${plan.semainesRemplacees.length > 1 ? 's' : ''} d'après la semaine 1.`
+          : `Copier la semaine 1 vers la ${lesSemaines(plan.semaines)}, avec la hausse de RPE de chaque ligne.`,
         gardees,
-        plan.sansCharge ? `${pluriel(plan.sansCharge, 'ligne')} de force sans charge calculable (fourchette, RPE ou 1RM manquant).` : '',
+        existe && 'Les corrections faites à la main dans les semaines remplacées sont perdues. Il n\'y a pas encore d\'annulation.',
+        plan.sansCharge ? `${pluriel(plan.sansCharge, 'ligne')} de force sans charge calculable (fourchette de reps, RPE ou 1RM manquant).` : '',
       ].filter(Boolean),
-      choix: [['Créer', () => ecrire(erreur,
-        (d) => genererDansBloc(d, bloc.id, { nouvelId }), () => rafraichir())]],
+      choix: [[verbe, () => ecrire(erreur,
+        (d) => regenererDansBloc(d, bloc.id, { nouvelId }), () => rafraichir())]],
     };
   });
 }
@@ -224,7 +231,7 @@ function vueBloc(donnees, bloc, rafraichir) {
     el('div', { class: 'carte' },
       bouton('Ajouter une séance', ajouter, 'principal'),
       erreur),
-    bloc.semaines > 1 && el('div', { class: 'carte' }, generation(donnees, bloc, rafraichir)),
+    bloc.semaines > 1 && semaine === 1 && el('div', { class: 'carte' }, generation(donnees, bloc, rafraichir)),
     estimation(donnees, bloc.id, semaine, true),
     copie(bloc),
     suppressionBloc(donnees, bloc),
@@ -308,6 +315,11 @@ function formulaireLigne(donnees, seance, ligne) {
   const rpe = decimal(ligne?.rpe);
   const pasRpe = decimal(ligne?.pasRpe ?? 0.5);
   const charge = decimal(ligne?.chargeCible);
+  const chargeMax = decimal(ligne?.chargeCibleMax);
+  const pasCharge = decimal(ligne?.pasCharge);
+  // Vrai dès que la charge, sa borne haute ou sa hausse sont touchées à la main ; « Prendre » le remet à faux.
+  let manuelle = ligne?.chargeManuelle ?? false;
+  for (const c of [charge, chargeMax, pasCharge]) c.addEventListener('input', () => { manuelle = true; });
   const note = el('input', { type: 'text', autocomplete: 'off', value: ligne?.note ?? '' });
   const suggestion = el('div', { class: 'suggestion', 'aria-live': 'polite' });
   const erreur = zoneErreur();
@@ -332,7 +344,12 @@ function formulaireLigne(donnees, seance, ligne) {
     suggestion.replaceChildren(el('div', { class: 'encadre' },
       el('p', {}, `Suggestion : ${nombreFr(detail.kg)} kg`),
       el('p', { class: 'discret secondaire' }, `${calcul}, arrondi à ${nombreFr(detail.kg)}`),
-      bouton(`Prendre ${nombreFr(detail.kg)} kg`, () => { charge.value = nombreFr(detail.kg); })));
+      bouton(`Prendre ${nombreFr(detail.kg)} kg`, () => {
+        charge.value = nombreFr(detail.kg);
+        chargeMax.value = '';
+        pasCharge.value = '';
+        manuelle = false;
+      })));
   };
   for (const c of [exercice, repsMin, repsMax, rpe]) c.addEventListener('input', proposer);
   proposer();
@@ -349,6 +366,9 @@ function formulaireLigne(donnees, seance, ligne) {
         rpe: lireNombre(rpe.value),
         pasRpe: lireNombre(pasRpe.value),
         chargeCible: lireNombre(charge.value),
+        chargeCibleMax: lireNombre(chargeMax.value),
+        pasCharge: lireNombre(pasCharge.value),
+        chargeManuelle: manuelle,
         note: note.value,
       };
     } catch (e) {
@@ -371,6 +391,10 @@ function formulaireLigne(donnees, seance, ligne) {
       champ('Hausse de RPE par semaine', pasRpe),
       suggestion,
       champ('Charge cible en kg (facultatif)', charge),
+      champ('Charge max en kg (seulement pour une fourchette)', chargeMax),
+      champ('Hausse de charge par semaine en kg (facultatif)', pasCharge),
+      el('p', { class: 'discret secondaire' },
+        'Une charge saisie ici est reprise par les semaines suivantes (plus la hausse). Charge vide, ou prise avec « Prendre » : calculée par le tableau RPE.'),
       champ('Note du coach', note),
       seance.semaine === 1 && el('p', { class: 'discret secondaire' },
         'Les semaines déjà créées ne changent pas quand vous modifiez la semaine 1.'),

@@ -257,6 +257,16 @@ test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dép
     await attendre('document.querySelector("#contenu-blocs").textContent.includes("Bloc : 4,08 t")');
     await toucher('blocs', 'S4');
     await attendre('document.querySelector("#contenu-blocs").textContent.includes("RPE 8,5")');
+    // Régénérer (US-35) : seulement depuis la semaine 1, avec le décompte annoncé avant de valider.
+    assert.equal(await js(`!!(${dans('blocs', 'Régénérer les semaines 2 à 4')})`), false);
+    await toucher('blocs', 'S1');
+    await toucher('blocs', 'Régénérer les semaines 2 à 4');
+    await attendre('document.querySelector("#contenu-blocs .encadre")?.textContent.includes("Remplace 3 lignes")');
+    assert.ok(await js('document.querySelector("#contenu-blocs .encadre").textContent.includes("perdues")'));
+    await verifierEcran('régénérer');
+    await toucher('blocs', 'Régénérer');
+    await attendre('!document.querySelector("#contenu-blocs .encadre")');
+    await attendre('document.querySelector("#contenu-blocs").textContent.includes("Bloc : 4,08 t")');
     await toucher('blocs', 'Supprimer le bloc');
     await verifierEcran('bloc');
     await toucher('blocs', 'Ne rien faire');

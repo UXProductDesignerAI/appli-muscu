@@ -17,7 +17,7 @@ export const donneesVides = () => ({
   exercices: [], // { id, nom, categorie, zones, mouvement, coefficient, estCompetition }
   blocs: [], // { id, nom, semaines, debut, etat }
   seances: [], // { id, blocId, semaine, numero, libre, date, note }
-  lignes: [], // { id, seanceId, exerciceId, ordre, seriesPrevues, repsMin, repsMax, rpe, pasRpe, chargeCible, note, saute }
+  lignes: [], // { id, seanceId, exerciceId, ordre, seriesPrevues, repsMin, repsMax, rpe, pasRpe, chargeCible, chargeCibleMax, pasCharge, chargeManuelle, note, saute }
   series: [], // { id, ligneId, rang, reps, charge, horodatage }
   prDepart: [], // { exerciceId, reps, charge, date }
   reglages: { tableauRPE: {}, derniereSauvegarde: null },
@@ -147,7 +147,16 @@ export function verifier(donnees) {
     rpe: facultatif(positif),
     pasRpe: facultatif(nombre),
     chargeCible: facultatif(positif),
+    chargeCibleMax: facultatif(positif),
+    pasCharge: facultatif(positif),
+    chargeManuelle: facultatif((v) => typeof v === 'boolean'),
   });
+  // Fourchette : une borne haute demande une borne basse, et la hausse une charge (US-36).
+  for (const l of donnees.lignes) {
+    exiger(absent(l.chargeCibleMax) || (!absent(l.chargeCible) && l.chargeCibleMax >= l.chargeCible),
+      `lignes (${l.id}), charge max sans charge cible ou plus petite qu'elle`);
+    exiger(absent(l.pasCharge) || !absent(l.chargeCible), `lignes (${l.id}), hausse de charge sans charge cible`);
+  }
   verifierListe(donnees, 'series', {
     ligneId: lien(lignes),
     rang: rangValide,

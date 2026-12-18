@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { fabrique, tableauFactice } from './fabrique.js';
 import {
   creerBloc, ajouterCopie, ajouterSeance, enregistrerLigne, deplacerLigne, planGeneration, genererDansBloc,
-  supprimerSeance, supprimerBloc,
+  supprimerSeance, supprimerBloc, planRegeneration, regenererDansBloc,
 } from '../calcul/blocs.js';
 import { detailSuggestion } from '../calcul/charges.js';
 import { donneesVides, verifier, MOUVEMENTS } from '../stockage/schema.js';
@@ -109,4 +109,98 @@ test('Le détail de la suggestion montre le calcul.', () => {
     exercice, ligne: { repsMin: 4, repsMax: 4, rpe: 7 }, tableauRPE: tableauFactice(), unRM: { squat: 200 },
   });
   assert.deepEqual(detail, { pourcentage: 39, reference: 200, coefficient: 0.5, brut: 39, kg: 40 });
+});
+
+// Une ligne de squat dans la semaine 1, puis les semaines 2 à 4 créées d'après elle.
+function bloc4(champs = {}) {
+  const { f, donnees } = monde();
+  const s1 = f.seance();
+  const l1 = f.ligne(s1, 'squat', { repsMin: 4, repsMax: 4, rpe: 9, chargeCible: null, ...champs });
+  return { donnees, s1, l1, genere: regenererDansBloc(donnees, 'b1', ids) };
+}
+const des = (d, semaine, champ) => d.lignes
+  .filter((l) => d.seances.find((s) => s.id === l.seanceId).semaine === semaine).map((l) => l[champ]);
+
+test('US-36 : une charge saisie à la main passe avant le tableau, avec sa hausse sur les deux bornes.', () => {
+  const { genere } = bloc4({ chargeCible: 87.5, chargeCibleMax: 92.5, pasCharge: 2.5, chargeManuelle: true });
+  assert.deepEqual([2, 3, 4].map((w) => [des(genere, w, 'chargeCible')[0], des(genere, w, 'chargeCibleMax')[0]]),
+    [[90, 95], [92.5, 97.5], [95, 100]]);
+  verifier(genere);
+});
+
+test('US-36 : sans hausse, chaque semaine reprend la même valeur ; un accessoire suit la même règle.', () => {
+  const sans = bloc4({ chargeCible: 100, chargeManuelle: true }).genere;
+  assert.deepEqual([2, 3, 4].map((w) => des(sans, w, 'chargeCible')[0]), [100, 100, 100]);
+  const { f, donnees } = monde();
+  f.ligne(f.seance(), 'curl', { chargeCible: 20, pasCharge: 1.25, chargeManuelle: true });
+  const d = regenererDansBloc(donnees, 'b1', ids);
+  assert.deepEqual([2, 3, 4].map((w) => des(d, w, 'chargeCible')[0]), [21.25, 22.5, 23.75]);
+});
+
+test('US-36 : charge vide, ou venue de « Prendre » (non manuelle), reste calculée par le tableau.', () => {
+  for (const champs of [{ chargeCible: null }, { chargeCible: 77.5, chargeManuelle: false }, { chargeCible: 77.5 }]) {
+    const { genere } = bloc4({ rpe: 7, ...champs });
+    assert.deepEqual([2, 3, 4].map((w) => des(genere, w, 'chargeCible')[0]), [82.5, 87.5, 92.5]);
+    assert.ok(genere.lignes.every((l) => !l.chargeManuelle || l.chargeCible === 77.5));
+  }
+});
+
+test('US-36 : la fourchette et la hausse sont vérifiées ; « Prendre » en fait un poids unique.', () => {
+  let d = ajouterSeance(monde().donnees, 'b1', 1, ids);
+  const seance = d.seances[0].id;
+  const ligne = (champs) => enregistrerLigne(d, seance, null, { ...ligneSaisie, ...champs }, ids);
+  d = verifier(ligne({ chargeCible: 87.5, chargeCibleMax: 92.5, pasCharge: 2.5, chargeManuelle: true }));
+  assert.deepEqual(d.lignes[0], { ...d.lignes[0], chargeCible: 87.5, chargeCibleMax: 92.5, pasCharge: 2.5, chargeManuelle: true });
+  for (const faux of [{ chargeCibleMax: 85 }, { chargeCible: null, chargeCibleMax: 90 }, { chargeCible: null, pasCharge: 2 }, { pasCharge: -1 }]) {
+    assert.throws(() => ligne({ chargeCible: 87.5, ...faux }), { name: 'Refus' });
+  }
+  const prise = enregistrerLigne(d, seance, d.lignes[0].id,
+    { ...ligneSaisie, chargeCible: 77.5, chargeCibleMax: null, pasCharge: null, chargeManuelle: false }, ids);
+  assert.deepEqual([prise.lignes[0].chargeCibleMax, prise.lignes[0].pasCharge, 'chargeManuelle' in prise.lignes[0]], [null, null, false]);
+});
+
+test('US-36 : une base ou une sauvegarde sans les nouveaux champs se relit ; une fourchette à l\'envers est refusée.', () => {
+  const { genere } = bloc4({ rpe: 7 });
+  assert.ok(genere.lignes.every((l) => !('chargeCibleMax' in l) && !('pasCharge' in l)));
+  verifier(genere);
+  const faux = structuredClone(genere);
+  Object.assign(faux.lignes[0], { chargeCible: 90, chargeCibleMax: 80 });
+  assert.throws(() => verifier(faux), { name: 'Refus' });
+  const seul = structuredClone(genere);
+  Object.assign(seul.lignes[0], { chargeCible: null, pasCharge: 2.5 });
+  assert.throws(() => verifier(seul), { name: 'Refus' });
+});
+
+test('US-35 : régénérer reprend le RPE corrigé de la semaine 1, sans doublon de séances ni de lignes.', () => {
+  const { genere, s1, l1 } = bloc4(); // RPE 9 : 9,5 puis 10 puis 10
+  assert.deepEqual([2, 3, 4].map((w) => des(genere, w, 'rpe')[0]), [9.5, 10, 10]);
+  const corrige = enregistrerLigne(genere, s1.id, l1.id, { exerciceId: 'squat', seriesPrevues: 3, repsMin: 4, rpe: 7 }, ids);
+  assert.deepEqual([2, 3, 4].map((w) => des(corrige, w, 'rpe')[0]), [9.5, 10, 10]); // les semaines n'ont pas bougé
+  const neuf = verifier(regenererDansBloc(corrige, 'b1', ids));
+  assert.deepEqual([2, 3, 4].map((w) => des(neuf, w, 'rpe')[0]), [7.5, 8, 8.5]);
+  assert.deepEqual([2, 3, 4].map((w) => des(neuf, w, 'chargeCible')[0]), [82.5, 87.5, 92.5]);
+  assert.deepEqual([neuf.seances.length, neuf.lignes.length], [4, 4]);
+});
+
+test('US-35 : une semaine avec une saisie, même incomplète, est gardée entière ; le décompte est annoncé.', () => {
+  const { genere } = bloc4();
+  const semaine3 = genere.lignes.find((l) => genere.seances.find((s) => s.id === l.seanceId).semaine === 3);
+  const noté = { ...genere, series: [{ id: 'x1', ligneId: semaine3.id, rang: 1, reps: null, charge: 100 }] };
+  const plan = planRegeneration(noté, 'b1', ids);
+  assert.deepEqual([plan.semainesRemplacees, plan.semainesGardees, plan.lignesRemplacees, plan.lignesGardees],
+    [[2, 4], [3], 2, 1]);
+  const neuf = verifier(regenererDansBloc(noté, 'b1', ids));
+  assert.ok(neuf.lignes.some((l) => l.id === semaine3.id), 'la ligne notée est toujours là');
+  assert.deepEqual(neuf.series, noté.series);
+  assert.equal(neuf.lignes.length, 4);
+});
+
+test('US-35 : une séance ajoutée à la main dans une semaine sans saisie est remplacée ; rien à faire si tout est noté.', () => {
+  const { genere } = bloc4();
+  const ajoute = ajouterSeance(genere, 'b1', 2, ids);
+  assert.equal(ajoute.seances.length, 5);
+  assert.equal(regenererDansBloc(ajoute, 'b1', ids).seances.length, 4);
+  const toutes = { ...genere, series: genere.lignes.map((l, i) => ({ id: `y${i}`, ligneId: l.id, rang: 1, reps: 5, charge: 100 })) };
+  const plan = planRegeneration(toutes, 'b1', ids);
+  assert.deepEqual([plan.seances.length, plan.semainesGardees], [0, [2, 3, 4]]);
 });
