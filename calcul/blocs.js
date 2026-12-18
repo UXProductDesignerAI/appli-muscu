@@ -8,6 +8,9 @@ import { Refus, unRMDe } from '../stockage/schema.js';
 // Seul le programme est recopié : ni date, ni heure, ni note de séance, ni « sauté ».
 const programmeSeance = ({ numero }) => ({ libre: false, numero });
 const programmeLigne = ({ saute, ...ligne }) => ligne;
+// Un poids seul, sans max ni hausse, suit le tableau RPE ; une hausse de 0 fixe le poids.
+const chargeFixeAlaMain = (l) =>
+  Boolean(l.chargeManuelle) && saisi(l.chargeCible) && (saisi(l.chargeCibleMax) || saisi(l.pasCharge));
 const deuxDecimales = (n) => Math.round(n * 100) / 100;
 
 export function genererSemaines(donnees, blocId, nombreSemaines, { tableauRPE, unRM, nouvelId }) {
@@ -26,8 +29,8 @@ export function genererSemaines(donnees, blocId, nombreSemaines, { tableauRPE, u
         if (saisi(origine.rpe)) {
           ligne.rpe = Math.min(10, origine.rpe + (origine.pasRpe ?? 0.5) * (semaine - 1));
         }
-        if (saisi(origine.chargeCible) && origine.chargeManuelle) {
-          // Charge saisie à la main (US-36) : elle passe avant le tableau, plus la hausse par semaine.
+        if (chargeFixeAlaMain(origine)) {
+          // Fourchette ou hausse saisie à la main (US-36) : elle passe avant le tableau, plus la hausse par semaine.
           const hausse = (origine.pasCharge ?? 0) * (semaine - 1);
           ligne.chargeCible = deuxDecimales(origine.chargeCible + hausse);
           if (saisi(origine.chargeCibleMax)) ligne.chargeCibleMax = deuxDecimales(origine.chargeCibleMax + hausse);
@@ -165,8 +168,8 @@ export function enregistrerLigne(donnees, seanceId, ligneId, saisie, { nouvelId 
     pasCharge,
     note: (saisie.note ?? '').trim(),
   };
-  // « À la main » : la charge passe avant le tableau RPE à la génération (US-36).
-  if (saisie.chargeManuelle && charge !== null) ligne.chargeManuelle = true;
+  // « À la main » (fourchette ou hausse) : la charge passe avant le tableau RPE à la génération (US-36).
+  if (saisie.chargeManuelle && charge !== null && (chargeMax !== null || pasCharge !== null)) ligne.chargeManuelle = true;
   else delete ligne.chargeManuelle;
   const lignes = ancienne ? donnees.lignes.map((l) => (l.id === ligneId ? ligne : l)) : [...donnees.lignes, ligne];
   return { ...donnees, lignes };

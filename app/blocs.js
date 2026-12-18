@@ -394,7 +394,7 @@ function formulaireLigne(donnees, seance, ligne) {
       champ('Charge max en kg (seulement pour une fourchette)', chargeMax),
       champ('Hausse de charge par semaine en kg (facultatif)', pasCharge),
       el('p', { class: 'discret secondaire' },
-        'Une charge saisie ici est reprise par les semaines suivantes (plus la hausse). Charge vide, ou prise avec « Prendre » : calculée par le tableau RPE.'),
+        'Un poids seul suit le tableau RPE aux semaines suivantes. Pour le fixer, ou le faire monter de x kg par semaine, saisissez une hausse (0 = même poids) ou une charge max.'),
       champ('Note du coach', note),
       seance.semaine === 1 && el('p', { class: 'discret secondaire' },
         'Les semaines déjà créées ne changent pas quand vous modifiez la semaine 1.'),

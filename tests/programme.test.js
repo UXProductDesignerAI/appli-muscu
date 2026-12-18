@@ -128,8 +128,8 @@ test('US-36 : une charge saisie à la main passe avant le tableau, avec sa hauss
   verifier(genere);
 });
 
-test('US-36 : sans hausse, chaque semaine reprend la même valeur ; un accessoire suit la même règle.', () => {
-  const sans = bloc4({ chargeCible: 100, chargeManuelle: true }).genere;
+test('US-36 : une hausse de 0 fixe le poids ; un accessoire suit la même règle.', () => {
+  const sans = bloc4({ chargeCible: 100, pasCharge: 0, chargeManuelle: true }).genere;
   assert.deepEqual([2, 3, 4].map((w) => des(sans, w, 'chargeCible')[0]), [100, 100, 100]);
   const { f, donnees } = monde();
   f.ligne(f.seance(), 'curl', { chargeCible: 20, pasCharge: 1.25, chargeManuelle: true });
@@ -138,11 +138,19 @@ test('US-36 : sans hausse, chaque semaine reprend la même valeur ; un accessoir
 });
 
 test('US-36 : charge vide, ou venue de « Prendre » (non manuelle), reste calculée par le tableau.', () => {
-  for (const champs of [{ chargeCible: null }, { chargeCible: 77.5, chargeManuelle: false }, { chargeCible: 77.5 }]) {
+  for (const champs of [{ chargeCible: null }, { chargeCible: 77.5, chargeManuelle: false }, { chargeCible: 77.5 },
+    { chargeCible: 77.5, chargeManuelle: true }]) { // un poids seul tapé à la main suit aussi le tableau
     const { genere } = bloc4({ rpe: 7, ...champs });
     assert.deepEqual([2, 3, 4].map((w) => des(genere, w, 'chargeCible')[0]), [82.5, 87.5, 92.5]);
-    assert.ok(genere.lignes.every((l) => !l.chargeManuelle || l.chargeCible === 77.5));
   }
+});
+
+test('US-36 : un poids seul, même tapé à la main, n\'est pas marqué manuel ; avec une hausse de 0 il l\'est.', () => {
+  const d = ajouterSeance(monde().donnees, 'b1', 1, ids);
+  const ligne = (champs) => enregistrerLigne(d, d.seances[0].id, null, { ...ligneSaisie, chargeManuelle: true, ...champs }, ids).lignes[0];
+  assert.equal('chargeManuelle' in ligne({ chargeCible: 80 }), false);
+  assert.equal(ligne({ chargeCible: 80, pasCharge: 0 }).chargeManuelle, true);
+  assert.equal(ligne({ chargeCible: 80, chargeCibleMax: 85 }).chargeManuelle, true);
 });
 
 test('US-36 : la fourchette et la hausse sont vérifiées ; « Prendre » en fait un poids unique.', () => {
