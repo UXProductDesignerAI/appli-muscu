@@ -185,6 +185,54 @@ dt { color: var(--discret); font-size: var(--secondaire); line-height: var(--lig
 dd { margin: 0 0 var(--e3); }
 dd:last-child { margin: 0; }
 
+/* Accueil : cartes, barres de progression, jauges de zones. */
+.carte.forte { background: var(--fort); color: var(--sur-fort); }
+.carte.forte h2 { margin-top: 0; }
+.chiffre { font-size: var(--chiffre); line-height: 1.1; font-weight: 700; margin: 0 0 var(--e2); }
+.tete-carte { display: flex; align-items: center; justify-content: space-between; gap: var(--e2); margin-bottom: var(--e2); }
+.tete-carte h2 { margin: 0; flex: 1; min-width: 0; }
+.tete-carte h3 { flex: 1; min-width: 0; margin: 0; }
+.tete-carte h3 a { display: flex; align-items: center; min-height: var(--tactile); color: var(--texte); text-decoration: none; }
+.icone:disabled { background: var(--jauge-vide); color: var(--discret); }
+progress {
+  display: block;
+  width: 100%;
+  height: var(--e2);
+  margin: 0 0 var(--e3);
+  border: 0;
+  border-radius: var(--rayon-puce);
+  background: var(--jauge-vide);
+  -webkit-appearance: none;
+  appearance: none;
+  overflow: hidden;
+}
+progress::-webkit-progress-bar { background: var(--jauge-vide); }
+progress::-webkit-progress-value { background: var(--jauge-pleine); border-radius: var(--rayon-puce); }
+progress::-moz-progress-bar { background: var(--jauge-pleine); border-radius: var(--rayon-puce); }
+.semaine-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--e2); margin-bottom: var(--e2); }
+.semaine-nav strong { flex: 1; text-align: center; }
+.seance-ligne {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e2);
+  min-height: var(--h-bouton);
+  padding: var(--e2) 0;
+  border-top: var(--trait-fin) solid var(--jauge-vide);
+  color: var(--texte);
+  text-decoration: none;
+}
+.zones { list-style: none; margin: 0; padding: 0; }
+.zones li { display: flex; align-items: center; gap: var(--e3); min-height: var(--tactile); }
+.zones li > span:first-child { flex: 1; font-weight: 600; }
+.segments { display: flex; gap: var(--e1); }
+.segment { width: var(--e5); height: var(--e2); border-radius: var(--rayon-puce); background: var(--jauge-vide); }
+.segment.plein { background: var(--jauge-pleine); }
+.bloc-passe { padding: var(--e3) 0; border-top: var(--trait-fin) solid var(--jauge-vide); }
+.bloc-passe:first-of-type { border-top: 0; }
+.bloc-passe p { margin-bottom: var(--e2); }
+
 /* Programme : petits boutons côte à côte, cartes de lignes. */
 .rangee { display: flex; flex-wrap: wrap; gap: var(--e2); margin-bottom: var(--e2); }
 .rangee .bouton { flex: 1; width: auto; }

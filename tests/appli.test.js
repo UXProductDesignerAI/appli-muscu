@@ -126,15 +126,20 @@ test('Les huit écrans existent et sont tous accessibles depuis l\'accueil.', ()
   );
   assert.deepEqual(Object.keys(sections).sort(), Object.keys(ECRANS).sort());
   assert.equal(Object.keys(ECRANS).length, 8);
-  // La liste des blocs est construite par le code : son lien vers l'historique est lu là.
-  assert.match(lire('app/blocs.js'), /href: '#\/historique'/);
-  sections.blocs.push('historique');
+  // L'accueil est construit par le code : ses liens (historique, modifier le bloc, séance) sont lus là.
+  const accueil = lire('app/accueil.js');
+  assert.match(accueil, /href: '#\/historique'/);
+  assert.match(accueil, /adresseBloc\(bloc\.id\)/);
+  assert.match(accueil, /adresseSeance\(seance\.id\)/);
+  sections.accueil.push('historique', 'blocs', 'edition');
+  // Le « + » ouvre la feuille : « Nouveau bloc ».
+  sections.accueil.push(...liens(page.match(/<dialog id="feuille"[\s\S]*?<\/dialog>/)[0]));
+  assert.doesNotMatch(page, /id="profil"/); // plus d'icône de profil : c'est un onglet
   const barre = liens(page.match(/<nav[\s\S]*<\/nav>/)[0]);
-  const profil = liens(page.match(/<a [^>]*id="profil"[^>]*>/)[0]); // en-tête de l'accueil
-  assert.ok(ECRANS.accueil.profil);
+  assert.deepEqual(barre, ['accueil', 'stats', 'reglages']);
   const vus = new Set(['accueil']);
   for (const ecran of vus) {
-    for (const suivant of [...barre, ...sections[ecran], ...(ECRANS[ecran].profil ? profil : [])]) vus.add(suivant);
+    for (const suivant of [...barre, ...sections[ecran]]) vus.add(suivant);
   }
   assert.equal(vus.size, 8);
   assert.equal(ecranDe('#/inconnu'), 'accueil');

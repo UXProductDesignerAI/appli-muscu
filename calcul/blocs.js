@@ -102,22 +102,24 @@ function nomPropre(nom) {
   return propre;
 }
 
-// Un seul bloc « en cours » : le nouveau archive les autres.
-const archiver = (blocs) => blocs.map((b) => (b.etat === 'en cours' ? { ...b, etat: 'archivé' } : b));
+// Un seul bloc « en cours » : le nouveau fait passer les autres à « passé ».
+// On lit « passé » ou l'ancien « archivé » de la même façon : tout ce qui n'est pas « en cours ».
+export const estEnCours = (bloc) => bloc.etat === 'en cours';
+const passer = (blocs) => blocs.map((b) => (estEnCours(b) ? { ...b, etat: 'passé' } : b));
 
 export function creerBloc(donnees, { nom, semaines }, { nouvelId }) {
   if (!Number.isInteger(semaines) || semaines < 1 || semaines > SEMAINES_MAX) {
     throw new Refus('semaines', `Un bloc dure de 1 à ${SEMAINES_MAX} semaines.`);
   }
   const bloc = { id: nouvelId(), nom: nomPropre(nom), semaines, etat: 'en cours' };
-  return { ...donnees, blocs: [...archiver(donnees.blocs), bloc] };
+  return { ...donnees, blocs: [...passer(donnees.blocs), bloc] };
 }
 
 export function ajouterCopie(donnees, blocId, nom, { nouvelId }) {
   const neuf = copierBloc(donnees, blocId, nomPropre(nom), { nouvelId });
   return {
     ...donnees,
-    blocs: [...archiver(donnees.blocs), neuf.bloc],
+    blocs: [...passer(donnees.blocs), neuf.bloc],
     seances: [...donnees.seances, ...neuf.seances],
     lignes: [...donnees.lignes, ...neuf.lignes],
   };
@@ -276,4 +278,17 @@ export function regenererDansBloc(donnees, blocId, { nouvelId }) {
   const plan = planRegeneration(donnees, blocId, { nouvelId });
   const base = sansSeances(donnees, new Set(plan.retirerSeances));
   return { ...base, seances: [...base.seances, ...plan.seances], lignes: [...base.lignes, ...plan.lignes] };
+}
+
+// US-38 : un bloc passé redevient « en cours », l'autre passe à « passé ».
+export function reprendreBloc(donnees, blocId) {
+  if (!donnees.blocs.some((b) => b.id === blocId)) throw new Refus('bloc', 'Ce bloc n\'existe plus.');
+  const blocs = passer(donnees.blocs).map((b) => (b.id === blocId ? { ...b, etat: 'en cours' } : b));
+  return { ...donnees, blocs };
+}
+
+export function renommerBloc(donnees, blocId, nom) {
+  const propre = nomPropre(nom);
+  if (!donnees.blocs.some((b) => b.id === blocId)) throw new Refus('bloc', 'Ce bloc n\'existe plus.');
+  return { ...donnees, blocs: donnees.blocs.map((b) => (b.id === blocId ? { ...b, nom: propre } : b)) };
 }

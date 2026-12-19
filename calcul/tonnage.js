@@ -57,3 +57,12 @@ export function estimationBloc(donnees, blocId) {
   }
   return resultat;
 }
+
+// Tonnage de la semaine qui contient « jour » et de la précédente (carte de Stats).
+export function tonnageEtVariation(donnees, jour) {
+  const { debut } = semaineCalendaire(jour);
+  const precedente = new Date(new Date(`${debut}T00:00:00Z`).getTime() - 7 * 86400000).toISOString().slice(0, 10);
+  const courant = tonnageSemaine(donnees, jour);
+  const avant = tonnageSemaine(donnees, precedente);
+  return { courant, avant, variation: avant > 0 ? (courant - avant) / avant : null };
+}

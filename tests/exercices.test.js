@@ -124,7 +124,7 @@ test('La fiche dit le bloc en cours, le record, et les jours depuis la dernière
   assert.equal(dedans.dansBlocEnCours, true);
   assert.equal(dedans.joursDepuis, null);
   assert.deepEqual(dedans.record, { charge: 135.5, reps: 3 }); // le PR de départ
-  d.blocs[0].etat = 'archivé';
+  d.blocs[0].etat = 'passé';
   const dehors = ficheExercice(d, 'rowing', '2030-03-04');
   assert.equal(dehors.dansBlocEnCours, false);
   assert.equal(dehors.joursDepuis, 3);

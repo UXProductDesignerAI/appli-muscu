@@ -24,10 +24,10 @@ let n = 0;
 const ids = { nouvelId: () => `neuf${(n += 1)}` };
 const ligneSaisie = { exerciceId: 'squat', seriesPrevues: 3, repsMin: 5, rpe: 7, chargeCible: 80, note: ' lent ' };
 
-test('Créer un bloc : nom obligatoire, 1 à 6 semaines, le précédent est archivé.', () => {
+test('Créer un bloc : nom obligatoire, 1 à 6 semaines, le précédent passe à « passé ».', () => {
   const { donnees } = monde();
   const d = verifier(creerBloc(donnees, { nom: '  Bloc  neuf ', semaines: 6 }, ids));
-  assert.deepEqual(d.blocs.map((b) => [b.nom, b.etat]), [['Bloc test', 'archivé'], ['Bloc neuf', 'en cours']]);
+  assert.deepEqual(d.blocs.map((b) => [b.nom, b.etat]), [['Bloc test', 'passé'], ['Bloc neuf', 'en cours']]);
   for (const faux of [{ nom: ' ', semaines: 4 }, { nom: 'a', semaines: 7 }, { nom: 'a', semaines: 2.5 }]) {
     assert.throws(() => creerBloc(donnees, faux, ids), { name: 'Refus' });
   }
@@ -80,7 +80,7 @@ test('La copie ajoutée au stockage est valide et devient le bloc en cours.', ()
   const { f, donnees } = monde();
   f.faite(f.ligne(f.seance(), 'squat'));
   const d = verifier(ajouterCopie(donnees, 'b1', 'Suivant', ids));
-  assert.deepEqual(d.blocs.map((b) => b.etat), ['archivé', 'en cours']);
+  assert.deepEqual(d.blocs.map((b) => b.etat), ['passé', 'en cours']);
   assert.equal(d.lignes.length, 2);
   assert.equal(d.series.length, 3);
 });

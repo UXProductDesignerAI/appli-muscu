@@ -3,6 +3,7 @@ import {
   estForce, saisi, serieValide, seriesDe, lignesDe, exerciceDe, seriesDeSeance,
   seanceCommencee, seancesDuBloc, dateRealisee, jourLocal,
 } from './commun.js';
+import { tonnageSeries } from './tonnage.js';
 
 export function ligneComplete(donnees, ligne) {
   const series = seriesDe(donnees, ligne.id);
@@ -89,3 +90,30 @@ export function objectifs(donnees, seance) {
 // Reps que le bouton « comme prévu » recopie. null = pas de bouton (fourchette).
 export const repsCommePrevu = (ligne) =>
   saisi(ligne.repsMin) && ligne.repsMin === ligne.repsMax ? ligne.repsMin : null;
+
+// Accueil (jalon 6a). Une séance « terminée » : terminée, ou terminée avec accessoires incomplets.
+// Les séances libres n'entrent jamais dans la progression d'un bloc.
+const estTerminee = (donnees, seance) => statutSeance(donnees, seance).statut.startsWith('terminée');
+
+export function progressionSemaine(donnees, blocId, semaine) {
+  const seances = seancesDuBloc(donnees, blocId).filter((s) => s.semaine === semaine);
+  return { terminees: seances.filter((s) => estTerminee(donnees, s)).length, prevues: seances.length };
+}
+
+export function progressionBloc(donnees, blocId) {
+  const seances = seancesDuBloc(donnees, blocId);
+  return { terminees: seances.filter((s) => estTerminee(donnees, s)).length, prevues: seances.length };
+}
+
+// « Séances restantes cette semaine : N » (US-01).
+export function restantesSemaine(donnees, blocId, semaine) {
+  const { terminees, prevues } = progressionSemaine(donnees, blocId, semaine);
+  return prevues - terminees;
+}
+
+export const tonnageSeance = (donnees, seanceId) => tonnageSeries(seriesDeSeance(donnees, seanceId));
+
+export const blocEnCours = (donnees) => donnees.blocs.find((b) => b.etat === 'en cours') ?? null;
+
+// Tout ce qui n'est pas « en cours » (« passé », ou l'ancien « archivé »), le plus récent d'abord.
+export const blocsPasses = (donnees) => donnees.blocs.filter((b) => b.etat !== 'en cours').reverse();

@@ -17,7 +17,7 @@
   --carte: #ffffff;
   --texte: #231e35;
   --discret: #615972;
-  --fort: #3f5126;
+  --fort: #0f766e;            /* carte forte (turquoise) */
   --sur-fort: #ffffff;
   --principal: #6500ec;       /* le « + » et les boutons principaux */
   --sur-principal: #ffffff;
@@ -25,7 +25,7 @@
   --onglet-actif: #eae3fa;
   --vert-clair: #e7f2c4;
   --sur-vert: #344620;
-  --jauge-pleine: #60763c;
+  --jauge-pleine: #0c8f85;
   --jauge-vide: #e7e4ef;
   --champ: #f1eef6;
   --a-completer: #fce3d3;

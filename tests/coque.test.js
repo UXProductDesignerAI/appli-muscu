@@ -45,23 +45,25 @@ test('La coque est une colonne simple, sans aucun calcul d\'écran.', () => {
   assert.ok(ordre[0] > 0 && ordre[0] < ordre[1] && ordre[1] < ordre[2], 'en-tête, milieu, barre');
 });
 
-test('La barre du bas a quatre onglets, chacun avec une icône dessinée et un libellé.', () => {
+test('La barre du bas a trois onglets, chacun avec une icône dessinée et un libellé.', () => {
   const barre = page.match(/<nav[\s\S]*?<\/nav>/)[0];
   const onglets = [...barre.matchAll(/<a href="#\/(\w+)" data-icone="(\w+)">([^<]+)<\/a>/g)].map((m) => m.slice(1));
-  assert.deepEqual(onglets.map((o) => o[2]), ['Accueil', 'Blocs', 'Exercices', 'Stats']);
+  assert.deepEqual(onglets.map((o) => o[2]), ['Accueil', 'Stats', 'Profil et réglages']);
   const icones = lire('app/icones.js');
   for (const [, dessin] of onglets) assert.match(icones, new RegExp(`^  ${dessin}: '`, 'm'), dessin);
-  assert.equal((barre.match(/<a /g) ?? []).length, 4);
+  assert.equal((barre.match(/<a /g) ?? []).length, 3);
 });
 
-test('Le « + » n\'est que sur Blocs et Exercices ; les entrées à venir sont inactives.', () => {
-  assert.deepEqual(Object.keys(ECRANS).filter((nom) => ECRANS[nom].plus), ['blocs', 'exercices']);
-  assert.equal(ECRANS.accueil.profil, true); // l'icône de profil est à cette place
+test('Le « + » n\'est que sur l\'accueil ; « Nouvelle séance libre » est inactive jusqu\'à l\'écran de séance.', () => {
+  assert.deepEqual(Object.keys(ECRANS).filter((nom) => ECRANS[nom].plus), ['accueil']);
+  assert.equal(ECRANS.accueil.profil, undefined); // le profil est un onglet
+  assert.equal(ECRANS.exercices.parent, 'reglages'); // « Mes exercices » est sous Profil et réglages
   const feuille = page.match(/<dialog[\s\S]*?<\/dialog>/)[0];
-  assert.doesNotMatch(feuille, /exercice/i); // sur Exercices, le « + » ouvre le formulaire sans menu
-  assert.match(lire('app/entete.js'), /ecranDe\(location\.hash\) === 'exercices'\) location\.hash = '#\/exercices\/nouveau'/);
+  assert.doesNotMatch(feuille, /exercice/i);
+  assert.doesNotMatch(lire('app/entete.js'), /exercices\/nouveau/);
   assert.match(feuille, /<a class="bouton" href="#\/blocs\/nouveau">Nouveau bloc<\/a>/);
   assert.match(feuille, /<button [^>]*disabled>Nouvelle séance libre · bientôt</);
+  assert.match(lire('app/exercices.js'), /href: '#\/exercices\/nouveau' \}, 'Nouvel exercice'/);
 });
 
 test('Les champs de nombres demandent le clavier numérique de l\'iPhone.', () => {

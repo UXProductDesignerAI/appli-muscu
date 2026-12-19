@@ -8,6 +8,9 @@ const TRACES = {
   retour: 'M15 5l-7 7 7 7',
   profil: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-6 8-6s8 2 8 6',
   coche: 'M5 13l5 5 9-11',
+  suivant: 'M9 5l7 7-7 7',
+  precedent: 'M15 5l-7 7 7 7',
+  options: 'M5 12h.01M12 12h.01M19 12h.01',
 };
 
 export function icone(nom) {

@@ -3,6 +3,8 @@ import { ECRANS, ecranDe, sousPageDe } from './routes.js';
 import { el, messageDe } from './dom.js';
 import { ecranExercices } from './exercices.js';
 import { ecranBlocs, ecranEdition } from './blocs.js';
+import { ecranAccueil } from './accueil.js';
+import { ecranStats } from './stats.js';
 import { ecranReglages } from './reglages.js';
 import { afficherEntete, installerEntete, titrer } from './entete.js';
 import { demanderDurable } from '../stockage/durable.js';
@@ -12,6 +14,8 @@ let profondeur = history.state?.profondeur ?? 0;
 
 // Les écrans construits à partir des données. Les autres sont encore « À venir ».
 const CONTENUS = {
+  accueil: () => ecranAccueil(() => remplir('accueil', '')),
+  stats: () => ecranStats(),
   exercices: (sousPage) => ecranExercices(sousPage),
   blocs: (sousPage) => ecranBlocs(sousPage, () => remplir('blocs', sousPage)),
   edition: (sousPage) => ecranEdition(sousPage, () => remplir('edition', sousPage)),

@@ -64,8 +64,9 @@ function liste(donnees) {
       mode === 'type' && puces('Type', [['force', 'Force'], ['accessoire', 'Accessoire']], filtres.type, basculer('type')),
       el('p', { class: 'discret secondaire', role: 'status' }, `${trouves.length} exercice${trouves.length > 1 ? 's' : ''}`),
       el('ul', { class: 'liste' }, trouves.map(tuile)),
+      el('a', { class: 'bouton principal', href: '#/exercices/nouveau' }, 'Nouvel exercice'),
       !donnees.exercices.length && el('p', { class: 'carte discret' },
-        'Aucun exercice. Chargez votre fichier de départ dans Réglages (icône de profil sur l\'Accueil), ou touchez « + ».'),
+        'Aucun exercice. Chargez votre fichier de départ dans Profil et réglages, ou touchez « Nouvel exercice ».'),
     ].filter(Boolean));
     if (focus) [...zone.querySelectorAll('.puce')].find((p) => p.textContent === focus)?.focus();
   };

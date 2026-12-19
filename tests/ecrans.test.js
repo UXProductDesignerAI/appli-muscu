@@ -1,6 +1,6 @@
 // Ouvre chaque écran dans Chrome sans fenêtre et mesure ce qui est réellement affiché :
 // zones tactiles d'au moins 44 x 44, textes d'au moins 13 px, rien qui dépasse en largeur,
-// « + » seulement sur Blocs et la liste des exercices. Sauté sur une machine sans Chrome.
+// « + » seulement sur l'accueil. Sauté sur une machine sans Chrome.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -116,20 +116,20 @@ test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dép
     const reglages = 'document.querySelectorAll("#contenu-reglages input").length > 10';
     // [adresse, écran prêt quand, geste, « + », retour]
     const ECRANS_A_VOIR = [
-      ['#/accueil', 'true', '', false, false],
-      ['#/blocs', 'true', '', true, false],
+      ['#/accueil', 'true', '', true, false],
+      ['#/blocs/nouveau', '!!document.querySelector("#contenu-blocs form")', '', false, true],
       ['#/historique', 'true', '', false, true],
       ['#/seance', 'true', '', false, true],
       ['#/edition', 'true', '', false, true],
       ['#/stats', 'true', '', false, false],
-      ['#/exercices', liste, '', true, false],
-      ['#/exercices', liste, puce('Par zone'), true, false],
-      ['#/exercices', liste, puce('Par type'), true, false],
+      ['#/exercices', liste, '', false, true],
+      ['#/exercices', liste, puce('Par zone'), false, true],
+      ['#/exercices', liste, puce('Par type'), false, true],
       ['#/exercices/squat-pause', '!!document.querySelector("#contenu-exercices dl")', '', false, true],
       ['#/exercices/nouveau', '!!document.querySelector("#contenu-exercices fieldset")',
         'const s = document.querySelector("form select"); s.value = "S"; s.dispatchEvent(new Event("change"))', false, true],
-      ['#/reglages', reglages, '', false, true],
-      ['#/blocs', 'true', 'document.getElementById("plus").click()', true, false],
+      ['#/reglages', reglages, '', false, false],
+      ['#/accueil', 'true', 'document.getElementById("plus").click()', true, false],
       ['#/stats', 'true', 'document.getElementById("nouvelle-version").hidden = false', false, false],
     ];
     for (const largeur of [375, 320]) {
@@ -173,19 +173,22 @@ test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dép
     for (const mot of ['hauteur 762', 'haut de la barre 682', 'hauteur de la barre 80', 'bas de la barre 762',
       'marge sous les onglets 19']) assert.ok(ligne.includes(mot), `${mot} : ${ligne}`);
 
-    // « + » (US-32) : sur Exercices le formulaire sans menu, sur Blocs deux entrées à venir.
-    await js('location.hash = "#/blocs"');
-    await attendre('!document.getElementById("plus").hidden && location.hash === "#/blocs"');
+    // « + » (US-32) : deux entrées sur l'accueil ; « Nouvel exercice » est un bouton de « Mes exercices ».
+    await js('location.hash = "#/accueil"');
+    await attendre('!document.getElementById("plus").hidden && location.hash === "#/accueil"');
     await js('document.getElementById("plus").click()');
     assert.deepEqual(await js(`[...document.querySelectorAll('#feuille[open] a, #feuille[open] button')]
       .map((e) => [e.textContent, e.disabled])`),
     [['Nouveau bloc', null], ['Nouvelle séance libre · bientôt', true], ['Fermer', false]]);
-    await js('document.getElementById("feuille").close(); location.hash = "#/exercices"');
+    await js('document.getElementById("feuille").close(); location.hash = "#/reglages"');
+    await attendre('document.querySelector("[data-ecran=reglages] a.ligne-lien")?.textContent === "Mes exercices"');
+    await js('document.querySelector("[data-ecran=reglages] a.ligne-lien").click()');
     await attendre(liste);
+    assert.equal(await js('document.getElementById("plus").hidden'), true);
+    assert.equal(await js('document.querySelector("nav a[aria-current]").textContent'), 'Profil et réglages');
     const nombreAvant = await js('document.querySelectorAll(".tuile").length');
-    await js('document.getElementById("plus").click()');
+    await js('[...document.querySelectorAll("#contenu-exercices a")].find((a) => a.textContent === "Nouvel exercice").click()');
     await attendre('location.hash === "#/exercices/nouveau" && !!document.querySelector("#contenu-exercices form input")');
-    assert.equal(await js('document.getElementById("feuille").open'), false);
 
     // Suppression (US-33) : ajouter, renoncer, puis supprimer ; un exercice gardé dit pourquoi.
     await js(`document.querySelector('#contenu-exercices form input').value = 'Essai inventé';
@@ -219,8 +222,8 @@ test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dép
     };
     const titre = (texte) => attendre(`document.getElementById('titre').textContent === ${JSON.stringify(texte)}`);
 
-    await js('location.hash = "#/blocs"');
-    await attendre('location.hash === "#/blocs" && !document.getElementById("plus").hidden');
+    await js('location.hash = "#/accueil"');
+    await attendre('location.hash === "#/accueil" && !document.getElementById("plus").hidden');
     await js('document.getElementById("plus").click()');
     await js(`document.querySelector('#feuille a').click()`);
     await titre('Nouveau bloc');
@@ -274,8 +277,37 @@ test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dép
     await titre('Bloc inventé (copie)');
     await toucher('blocs', 'Supprimer le bloc');
     await toucher('blocs', 'Supprimer');
-    await attendre('location.hash === "#/blocs" && document.querySelectorAll("#contenu-blocs .tuile").length === 1');
-    await verifierEcran('liste des blocs');
+    // Le bloc supprimé était « en cours » : le précédent reprend sa place sur l'accueil.
+    const carte = (texte) => `[...document.querySelectorAll('#contenu-accueil section')].find((c) => c.getAttribute('aria-label') === ${JSON.stringify(texte)})`;
+    await attendre(`location.hash === "#/accueil" && ${carte('Bloc en cours')}?.querySelector('h2')?.textContent === 'Bloc inventé'`);
+    assert.ok(await js(`${carte('Bloc en cours')}.textContent.includes('0/4 séances terminées')`));
+    assert.ok(await js(`${carte('Bloc en cours')}.textContent.includes('1 séance restante cette semaine')`));
+    assert.equal(await js(`${carte('Blocs passés')} === undefined`), true);
+    assert.equal(await js(`${carte('Zones travaillées')}.querySelectorAll('li').length`), 6);
+    await verifierEcran('accueil, un bloc');
+    // Un second bloc : le premier devient « passé ». On le renomme, puis on le reprend.
+    await js('document.getElementById("plus").click()');
+    await js(`document.querySelector('#feuille a').click()`);
+    await attendre('!!document.querySelector("#contenu-blocs form")');
+    await js(`document.querySelector('#contenu-blocs input').value = 'Bloc deux';
+      document.querySelector('#contenu-blocs form').requestSubmit()`);
+    await titre('Bloc deux');
+    await js('location.hash = "#/accueil"');
+    await attendre(`${carte('Blocs passés')}?.textContent.includes('Bloc inventé')`);
+    await verifierEcran('accueil, un bloc passé');
+    const passe = (texte) => `[...${carte('Blocs passés')}.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(texte)})`;
+    await js(`${carte('Blocs passés')}.querySelector('.icone').click()`);
+    await js(`${passe('Renommer')}.click()`);
+    await js(`${carte('Blocs passés')}.querySelector('input').value = 'Ancien bloc'`);
+    await js(`${carte('Blocs passés')}.querySelector('form').requestSubmit()`);
+    await attendre(`${carte('Blocs passés')}?.textContent.includes('Ancien bloc')`);
+    await js(`${passe('Reprendre ce bloc')}.click()`);
+    await attendre(`${carte('Bloc en cours')}?.querySelector('h2')?.textContent === 'Ancien bloc'`);
+    assert.ok(await js(`${carte('Blocs passés')}.textContent.includes('Bloc deux')`));
+    // Stats : la carte du tonnage de la semaine.
+    await js('location.hash = "#/stats"');
+    await attendre('document.querySelector("#contenu-stats .carte.forte")?.textContent.includes("Tonnage de la semaine")');
+    await verifierEcran('stats');
 
     // Puces de zones : de vraies cases cachées, au moins 44 px, l'état choisi visible sans la couleur.
     await js('location.hash = "#/exercices"');

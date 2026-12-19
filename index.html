@@ -29,16 +29,12 @@
     <h1 id="titre" tabindex="-1">Accueil</h1>
     <p id="sous-titre"></p>
   </div>
-  <a class="icone" id="profil" href="#/reglages" data-icone="profil" aria-label="Réglages"></a>
   <button type="button" class="icone" id="plus" data-icone="plus" aria-label="Ajouter" aria-haspopup="dialog" hidden></button>
 </header>
 
 <main>
   <section data-ecran="accueil" aria-labelledby="titre">
-    <p class="carte discret">À venir</p>
-    <div class="actions">
-      <a class="bouton" href="#/seance">Ouvrir une séance</a>
-    </div>
+    <div id="contenu-accueil" class="contenu"></div>
   </section>
 
   <section data-ecran="seance" aria-labelledby="titre" hidden>
@@ -68,10 +64,11 @@
   </section>
 
   <section data-ecran="stats" aria-labelledby="titre" hidden>
-    <p class="carte discret">À venir</p>
+    <div id="contenu-stats" class="contenu"></div>
   </section>
 
   <section data-ecran="reglages" aria-labelledby="titre" hidden>
+    <a class="carte ligne-lien" href="#/exercices">Mes exercices</a>
     <div id="contenu-reglages"></div>
     <div class="carte">
       <h2>Appli</h2>
@@ -91,9 +88,8 @@
 
 <nav aria-label="Écrans">
   <a href="#/accueil" data-icone="accueil">Accueil</a>
-  <a href="#/blocs" data-icone="couches">Blocs</a>
-  <a href="#/exercices" data-icone="haltere">Exercices</a>
   <a href="#/stats" data-icone="barres">Stats</a>
+  <a href="#/reglages" data-icone="profil">Profil et réglages</a>
 </nav>
 
 <script type="module" src="app/maj.js"></script>

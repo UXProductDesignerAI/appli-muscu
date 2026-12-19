@@ -98,20 +98,6 @@ function estimation(donnees, blocId, semaine, detaillee) {
 
 // ---------- Liste et création ----------
 
-function listeBlocs(donnees) {
-  const blocs = [...donnees.blocs].reverse(); // le plus récent d'abord
-  return [
-    !blocs.length && el('p', { class: 'carte discret' }, 'Aucun bloc. Touchez « + » pour en créer un.'),
-    el('ul', { class: 'liste' }, blocs.map((b) => el('li', {}, el('a', { class: 'carte tuile', href: adresseBloc(b.id) },
-      el('strong', {}, b.nom),
-      el('span', { class: 'details' },
-        el('span', { class: b.etat === 'en cours' ? 'badge force' : 'badge' }, b.etat ?? 'archivé'),
-        el('span', { class: 'discret secondaire' }, pluriel(b.semaines, 'semaine'))))))),
-    el('div', { class: 'actions' },
-      el('a', { class: 'carte ligne-lien', href: '#/historique' }, 'Historique des séances')),
-  ].filter(Boolean);
-}
-
 function formulaireBloc(donnees) {
   const nom = el('input', { type: 'text', autocomplete: 'off' });
   const semaines = el('select', {}, Array.from({ length: SEMAINES_MAX }, (_, i) =>
@@ -200,7 +186,7 @@ function suppressionBloc(donnees, bloc) {
   if (raison) return el('p', { class: 'carte discret' }, raison);
   return el('div', { class: 'carte' }, avecConfirmation('Supprimer le bloc', (erreur) => ({
     texte: [`Supprimer « ${bloc.nom} », ses séances et ses lignes ?`],
-    choix: [['Supprimer', () => ecrire(erreur, (d) => supprimerBloc(d, bloc.id), () => remplacer('#/blocs'))]],
+    choix: [['Supprimer', () => ecrire(erreur, (d) => supprimerBloc(d, bloc.id), () => remplacer('#/accueil'))]],
   })));
 }
 
@@ -410,11 +396,11 @@ function formulaireLigne(donnees, seance, ligne) {
 
 const introuvable = (quoi) => [el('p', { class: 'carte' }, `${quoi} introuvable.`)];
 
-// sousPage : « » (liste), « nouveau » ou l'identifiant d'un bloc.
+// sousPage : « nouveau » ou l'identifiant d'un bloc ; sans rien, on retourne à l'accueil.
 export async function ecranBlocs(sousPage, rafraichir) {
   const donnees = await depot.lire();
   if (sousPage === 'nouveau') return formulaireBloc(donnees);
-  if (!sousPage) return listeBlocs(donnees);
+  if (!sousPage) return remplacer('#/accueil');
   const bloc = donnees.blocs.find((b) => b.id === sousPage);
   return bloc ? vueBloc(donnees, bloc, rafraichir) : introuvable('Bloc');
 }
@@ -423,7 +409,7 @@ export async function ecranBlocs(sousPage, rafraichir) {
 export async function ecranEdition(sousPage, rafraichir) {
   if (!sousPage) {
     return [el('p', { class: 'carte discret' }, 'Choisissez une séance dans un bloc.'),
-      el('a', { class: 'carte ligne-lien', href: '#/blocs' }, 'Voir les blocs')];
+      el('a', { class: 'carte ligne-lien', href: '#/accueil' }, 'Retour à l\'accueil')];
   }
   const donnees = await depot.lire();
   const [seanceId, ligneId] = sousPage.split('/');

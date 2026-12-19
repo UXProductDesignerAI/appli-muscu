@@ -1,16 +1,15 @@
 // Les huit écrans. « parent » : écran de détail (bouton retour) et onglet allumé.
-// « profil » : icône de profil en haut à droite. « plus » : le « + », seulement là où l'on crée
-// quelque chose (Blocs et la liste des exercices, jamais sur leurs écrans de détail).
+// Trois onglets : Accueil, Stats, Profil et réglages. « plus » : le « + », seulement sur l'accueil.
 // Sans « sousTitre », c'est la date du jour.
 export const ECRANS = {
-  accueil: { titre: 'Accueil', profil: true },
+  accueil: { titre: 'Accueil', plus: true },
   seance: { titre: 'Séance', sousTitre: 'Saisie', parent: 'accueil' },
-  historique: { titre: 'Historique', sousTitre: 'Séances passées', parent: 'blocs' },
-  blocs: { titre: 'Blocs', sousTitre: 'Programmes', plus: true },
-  edition: { titre: 'Édition', sousTitre: 'Programme', parent: 'blocs' },
-  exercices: { titre: 'Exercices', sousTitre: 'Ma liste', plus: true },
+  historique: { titre: 'Historique', sousTitre: 'Séances passées', parent: 'accueil' },
+  blocs: { titre: 'Bloc', sousTitre: 'Programme', parent: 'accueil' },
+  edition: { titre: 'Édition', sousTitre: 'Programme', parent: 'accueil' },
+  exercices: { titre: 'Mes exercices', sousTitre: 'Ma liste', parent: 'reglages' },
   stats: { titre: 'Stats', sousTitre: 'Suivi' },
-  reglages: { titre: 'Réglages', sousTitre: 'Données et appli', parent: 'accueil' },
+  reglages: { titre: 'Profil et réglages', sousTitre: 'Données et appli' },
 };
 
 // « #/seance » donne « seance » ; « #/exercices/abc » reste sur « exercices » ;
