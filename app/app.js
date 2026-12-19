@@ -36,6 +36,11 @@ async function remplir(nom, sousPage, annonce) {
   if (numero !== demande) return;
   document.getElementById(`contenu-${nom}`).replaceChildren(...noeuds);
   if (noeuds.titre) titrer(noeuds.titre, noeuds.sousTitre ?? 'Fiche exercice');
+  if (noeuds.onglets) {
+    const zone = document.getElementById('onglets');
+    zone.replaceChildren(...noeuds.onglets);
+    zone.hidden = noeuds.onglets.length === 0;
+  }
 }
 
 // Hauteurs réelles sur l'appareil : une capture d'écran suffit pour vérifier la barre du bas.

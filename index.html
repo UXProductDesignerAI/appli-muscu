@@ -10,7 +10,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Muscu">
-<meta name="theme-color" content="#f5f3fa">
+<meta name="theme-color" content="#faf7f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1517" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="app/theme.css">
 <link rel="stylesheet" href="app/style.css">
 </head>
@@ -24,12 +25,13 @@
 </div>
 
 <header id="entete">
-  <a class="icone" id="retour" href="#/accueil" data-icone="retour" aria-label="Retour" hidden></a>
-  <div id="titres">
+  <div id="haut">
+    <a class="icone" id="retour" href="#/accueil" data-icone="retour" aria-label="Retour" hidden></a>
     <h1 id="titre" tabindex="-1">Accueil</h1>
-    <p id="sous-titre"></p>
+    <button type="button" class="icone" id="plus" data-icone="plus" aria-label="Ajouter" aria-haspopup="dialog" hidden></button>
   </div>
-  <button type="button" class="icone" id="plus" data-icone="plus" aria-label="Ajouter" aria-haspopup="dialog" hidden></button>
+  <p id="sous-titre"></p>
+  <div id="onglets" role="group" aria-label="Séances de la semaine" hidden></div>
 </header>
 
 <main>

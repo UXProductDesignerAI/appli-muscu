@@ -60,9 +60,9 @@ test('Lignes : ajout en fin, modification sur place, déplacement, saisies refus
   }
 });
 
-test('Générer : annonce les semaines créées, gardées et les lignes de force sans charge.', () => {
+test('Générer : annonce les semaines créées, gardées et les lignes sans charge en semaine 1.', () => {
   const { f, donnees } = monde();
-  f.ligne(f.seance(), 'squat', { repsMin: 4, repsMax: 6 });
+  f.ligne(f.seance(), 'squat', { repsMin: 4, repsMax: 6, chargeCible: null });
   f.seance({ semaine: 3 });
   const plan = planGeneration(donnees, 'b1', ids);
   assert.deepEqual([plan.semaines, plan.gardees, plan.sansCharge], [[2, 4], [3], 2]);
@@ -115,59 +115,50 @@ test('Le détail de la suggestion montre le calcul.', () => {
 function bloc4(champs = {}) {
   const { f, donnees } = monde();
   const s1 = f.seance();
-  const l1 = f.ligne(s1, 'squat', { repsMin: 4, repsMax: 4, rpe: 9, chargeCible: null, ...champs });
+  const l1 = f.ligne(s1, 'squat', { repsMin: 4, repsMax: 4, rpe: 9, chargeCible: 100, ...champs });
   return { donnees, s1, l1, genere: regenererDansBloc(donnees, 'b1', ids) };
 }
 const des = (d, semaine, champ) => d.lignes
   .filter((l) => d.seances.find((s) => s.id === l.seanceId).semaine === semaine).map((l) => l[champ]);
 
-test('US-36 : une charge saisie à la main passe avant le tableau, avec sa hausse sur les deux bornes.', () => {
-  const { genere } = bloc4({ chargeCible: 87.5, chargeCibleMax: 92.5, pasCharge: 2.5, chargeManuelle: true });
-  assert.deepEqual([2, 3, 4].map((w) => [des(genere, w, 'chargeCible')[0], des(genere, w, 'chargeCibleMax')[0]]),
-    [[90, 95], [92.5, 97.5], [95, 100]]);
+test('Hausse de charge : la charge de la semaine 1 monte de 2,5 kg par semaine, sans le tableau RPE.', () => {
+  const { genere } = bloc4({ chargeCible: 87.5, rpe: 9 });
+  assert.deepEqual([2, 3, 4].map((w) => des(genere, w, 'chargeCible')[0]), [90, 92.5, 95]);
   verifier(genere);
 });
 
-test('US-36 : une hausse de 0 fixe le poids ; un accessoire suit la même règle.', () => {
-  const sans = bloc4({ chargeCible: 100, pasCharge: 0, chargeManuelle: true }).genere;
+test('Hausse de charge : réglable par ligne, 0 = poids fixe, un accessoire suit la même règle.', () => {
+  const sans = bloc4({ chargeCible: 100, pasCharge: 0 }).genere;
   assert.deepEqual([2, 3, 4].map((w) => des(sans, w, 'chargeCible')[0]), [100, 100, 100]);
   const { f, donnees } = monde();
-  f.ligne(f.seance(), 'curl', { chargeCible: 20, pasCharge: 1.25, chargeManuelle: true });
+  f.ligne(f.seance(), 'curl', { chargeCible: 20, pasCharge: 1.25 });
   const d = regenererDansBloc(donnees, 'b1', ids);
   assert.deepEqual([2, 3, 4].map((w) => des(d, w, 'chargeCible')[0]), [21.25, 22.5, 23.75]);
 });
 
-test('US-36 : charge vide, ou venue de « Prendre » (non manuelle), reste calculée par le tableau.', () => {
-  for (const champs of [{ chargeCible: null }, { chargeCible: 77.5, chargeManuelle: false }, { chargeCible: 77.5 },
-    { chargeCible: 77.5, chargeManuelle: true }]) { // un poids seul tapé à la main suit aussi le tableau
-    const { genere } = bloc4({ rpe: 7, ...champs });
-    assert.deepEqual([2, 3, 4].map((w) => des(genere, w, 'chargeCible')[0]), [82.5, 87.5, 92.5]);
-  }
+test('Hausse de charge : sans charge en semaine 1, les semaines suivantes restent sans charge.', () => {
+  const { genere } = bloc4({ chargeCible: null, rpe: 7 });
+  assert.deepEqual([2, 3, 4].map((w) => des(genere, w, 'chargeCible')[0] ?? null), [null, null, null]);
 });
 
-test('US-36 : un poids seul, même tapé à la main, n\'est pas marqué manuel ; avec une hausse de 0 il l\'est.', () => {
-  const d = ajouterSeance(monde().donnees, 'b1', 1, ids);
-  const ligne = (champs) => enregistrerLigne(d, d.seances[0].id, null, { ...ligneSaisie, chargeManuelle: true, ...champs }, ids).lignes[0];
-  assert.equal('chargeManuelle' in ligne({ chargeCible: 80 }), false);
-  assert.equal(ligne({ chargeCible: 80, pasCharge: 0 }).chargeManuelle, true);
-  assert.equal(ligne({ chargeCible: 80, chargeCibleMax: 85 }).chargeManuelle, true);
-});
-
-test('US-36 : la fourchette et la hausse sont vérifiées ; « Prendre » en fait un poids unique.', () => {
+test('Enregistrer une ligne : une seule charge cible ; les anciens champs de fourchette sont retirés.', () => {
   let d = ajouterSeance(monde().donnees, 'b1', 1, ids);
   const seance = d.seances[0].id;
   const ligne = (champs) => enregistrerLigne(d, seance, null, { ...ligneSaisie, ...champs }, ids);
-  d = verifier(ligne({ chargeCible: 87.5, chargeCibleMax: 92.5, pasCharge: 2.5, chargeManuelle: true }));
-  assert.deepEqual(d.lignes[0], { ...d.lignes[0], chargeCible: 87.5, chargeCibleMax: 92.5, pasCharge: 2.5, chargeManuelle: true });
-  for (const faux of [{ chargeCibleMax: 85 }, { chargeCible: null, chargeCibleMax: 90 }, { chargeCible: null, pasCharge: 2 }, { pasCharge: -1 }]) {
-    assert.throws(() => ligne({ chargeCible: 87.5, ...faux }), { name: 'Refus' });
-  }
-  const prise = enregistrerLigne(d, seance, d.lignes[0].id,
-    { ...ligneSaisie, chargeCible: 77.5, chargeCibleMax: null, pasCharge: null, chargeManuelle: false }, ids);
-  assert.deepEqual([prise.lignes[0].chargeCibleMax, prise.lignes[0].pasCharge, 'chargeManuelle' in prise.lignes[0]], [null, null, false]);
+  d = verifier(ligne({ chargeCible: 87.5, pasCharge: 2.5 }));
+  assert.deepEqual([d.lignes[0].chargeCible, d.lignes[0].pasCharge], [87.5, 2.5]);
+  assert.ok(!('chargeCibleMax' in d.lignes[0]) && !('chargeManuelle' in d.lignes[0]));
+  // Un ancien bloc : la ligne garde sa borne haute tant qu'on ne l'enregistre pas, puis la perd.
+  d.lignes[0] = { ...d.lignes[0], chargeCibleMax: 92.5, chargeManuelle: true };
+  verifier(d);
+  const apres = verifier(enregistrerLigne(d, seance, d.lignes[0].id, { ...ligneSaisie, chargeCible: 87.5, pasCharge: 2.5 }, ids));
+  assert.ok(!('chargeCibleMax' in apres.lignes[0]) && !('chargeManuelle' in apres.lignes[0]));
+  // Une hausse n'a de sens qu'avec une charge ; une hausse négative est refusée.
+  assert.equal(ligne({ chargeCible: null, pasCharge: 2.5 }).lignes.at(-1).pasCharge, null);
+  assert.throws(() => ligne({ chargeCible: 87.5, pasCharge: -1 }), { name: 'Refus' });
 });
 
-test('US-36 : une base ou une sauvegarde sans les nouveaux champs se relit ; une fourchette à l\'envers est refusée.', () => {
+test('Une base ou une sauvegarde sans les nouveaux champs se relit ; une fourchette à l\'envers est refusée.', () => {
   const { genere } = bloc4({ rpe: 7 });
   assert.ok(genere.lignes.every((l) => !('chargeCibleMax' in l) && !('pasCharge' in l)));
   verifier(genere);
@@ -177,16 +168,20 @@ test('US-36 : une base ou une sauvegarde sans les nouveaux champs se relit ; une
   const seul = structuredClone(genere);
   Object.assign(seul.lignes[0], { chargeCible: null, pasCharge: 2.5 });
   assert.throws(() => verifier(seul), { name: 'Refus' });
+  // Un ancien bloc à fourchette (champs encore dans les données) reste valide.
+  const ancien = structuredClone(genere);
+  Object.assign(ancien.lignes[0], { chargeCible: 87.5, chargeCibleMax: 92.5, pasCharge: 2.5, chargeManuelle: true });
+  verifier(ancien);
 });
 
 test('US-35 : régénérer reprend le RPE corrigé de la semaine 1, sans doublon de séances ni de lignes.', () => {
   const { genere, s1, l1 } = bloc4(); // RPE 9 : 9,5 puis 10 puis 10
   assert.deepEqual([2, 3, 4].map((w) => des(genere, w, 'rpe')[0]), [9.5, 10, 10]);
-  const corrige = enregistrerLigne(genere, s1.id, l1.id, { exerciceId: 'squat', seriesPrevues: 3, repsMin: 4, rpe: 7 }, ids);
+  const corrige = enregistrerLigne(genere, s1.id, l1.id, { exerciceId: 'squat', seriesPrevues: 3, repsMin: 4, rpe: 7, chargeCible: 100 }, ids);
   assert.deepEqual([2, 3, 4].map((w) => des(corrige, w, 'rpe')[0]), [9.5, 10, 10]); // les semaines n'ont pas bougé
   const neuf = verifier(regenererDansBloc(corrige, 'b1', ids));
   assert.deepEqual([2, 3, 4].map((w) => des(neuf, w, 'rpe')[0]), [7.5, 8, 8.5]);
-  assert.deepEqual([2, 3, 4].map((w) => des(neuf, w, 'chargeCible')[0]), [82.5, 87.5, 92.5]);
+  assert.deepEqual([2, 3, 4].map((w) => des(neuf, w, 'chargeCible')[0]), [102.5, 105, 107.5]);
   assert.deepEqual([neuf.seances.length, neuf.lignes.length], [4, 4]);
 });
 

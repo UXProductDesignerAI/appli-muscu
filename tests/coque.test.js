@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { racine } from '../outils/empreinte.js';
 import { ECRANS } from '../app/routes.js';
+import { couleursDesThemes } from './themes.js';
 
 const lire = (chemin) => readFileSync(new URL(chemin, racine), 'utf8');
 const page = lire('index.html');
@@ -14,24 +15,24 @@ test('Aucune couleur, aucun rayon, aucune taille en dur hors de la feuille de va
   assert.deepEqual(style.match(/#[0-9a-f]{3,8}\b(?![^{}]*\{)|\b(rgb|hsl)a?\(/gi) ?? [], []);
   assert.deepEqual(style.match(/\d*\.?\d+(px|rem|em|pt)\b/g) ?? [], []);
   assert.doesNotMatch(page, /<style|\sstyle=/);
-  // Seule exception : la couleur donnée au système, où une variable est impossible.
-  const fond = lire('app/theme.css').match(/--fond: (#[0-9a-f]{6});/)[1];
-  assert.ok(page.includes(`<meta name="theme-color" content="${fond}">`));
+  // Seule exception : la couleur donnée au système (barre d'état), une par thème, où une variable est impossible.
+  const { clair, sombre } = couleursDesThemes();
+  assert.ok(page.includes(`<meta name="theme-color" content="${clair.fond}" media="(prefers-color-scheme: light)">`));
+  assert.ok(page.includes(`<meta name="theme-color" content="${sombre.fond}" media="(prefers-color-scheme: dark)">`));
   const manifeste = JSON.parse(lire('manifest.webmanifest'));
-  assert.deepEqual([manifeste.theme_color, manifeste.background_color], [fond, fond]);
+  assert.deepEqual([manifeste.theme_color, manifeste.background_color], [clair.fond, clair.fond]);
   const couleur = /#[0-9a-f]{6}\b|#[0-9a-f]{3}\b(?![\w/-])|\b(rgb|hsl)a?\(/i;
-  assert.doesNotMatch(page.replace(/<meta name="theme-color"[^>]*>/, ''), couleur, 'index.html');
+  assert.doesNotMatch(page.replace(/<meta name="theme-color"[^>]*>/g, ''), couleur, 'index.html');
   for (const f of scripts) {
     assert.doesNotMatch(lire(`app/${f}`), couleur, f);
     assert.doesNotMatch(lire(`app/${f}`), /\.style\b|style:/, f);
   }
 });
 
-test('Le « + » et les boutons principaux partagent le même violet, réglé dans theme.css.', () => {
+test('Le « + » et les boutons principaux partagent la même couleur d\'action, réglée dans theme.css.', () => {
   const style = lire('app/style.css');
-  for (const regle of ['#plus', '.bouton.principal']) {
-    assert.ok(style.includes(`${regle} { background: var(--principal); color: var(--sur-principal); }`), regle);
-  }
+  assert.match(style, /#plus \{[^}]*background: var\(--principal\); color: var\(--sur-principal\); \}/);
+  assert.ok(style.includes('.bouton.principal { background: var(--principal); color: var(--sur-principal); }'));
 });
 
 test('La coque est une colonne simple, sans aucun calcul d\'écran.', () => {

@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import vm from 'node:vm';
 import { racine, LIGNE_VERSION, listeFichiers, empreinte } from '../outils/empreinte.js';
 import { ECRANS, ecranDe } from '../app/routes.js';
+import { couleursDesThemes, contraste } from './themes.js';
 
 const lire = (chemin) => readFileSync(new URL(chemin, racine), 'utf8');
 const source = lire('sw.js');
@@ -13,7 +14,7 @@ const horsAppli = (chemin) =>
   /^(\.git|tests|outils|exemples)\//.test(chemin) ||
   /(^|\/)(\.DS_Store|donnees-privees.*)$/.test(chemin) ||
   /^[^/]+\.md$/.test(chemin) ||
-  ['.gitignore', 'package.json', 'sw.js'].includes(chemin);
+  ['.gitignore', 'package.json', 'sw.js', 'maquette-seance.html'].includes(chemin);
 
 const fichiersDuDossier = () =>
   readdirSync(racine, { recursive: true, withFileTypes: true })
@@ -146,33 +147,37 @@ test('Les huit écrans existent et sont tous accessibles depuis l\'accueil.', ()
   assert.equal(ecranDe(''), 'accueil');
 });
 
-test('Les couleurs du thème ont un contraste suffisant.', () => {
-  const css = lire('app/theme.css');
-  const couleur = Object.fromEntries([...css.matchAll(/--([\w-]+): (#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]));
-  const clarte = (hex) => {
-    const [r, v, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
-      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * v + 0.0722 * b;
-  };
-  const contraste = (a, b) => {
-    assert.ok(couleur[a] && couleur[b], `couleur absente : ${a} ou ${b}`);
-    const [haut, bas] = [clarte(couleur[a]), clarte(couleur[b])].sort((x, y) => y - x);
-    return (haut + 0.05) / (bas + 0.05);
-  };
-  const exiger = (minimum, paires) => {
-    for (const [a, b] of paires) assert.ok(contraste(a, b) >= minimum, `${a} sur ${b} : ${contraste(a, b).toFixed(2)}`);
-  };
-  // Les textes.
-  exiger(4.5, [
-    ['texte', 'fond'], ['texte', 'carte'], ['texte', 'puce'], ['texte', 'onglet-actif'], ['texte', 'champ'],
-    ['texte', 'a-completer'], ['texte', 'jauge-vide'], ['discret', 'champ'], ['discret', 'fond'], ['discret', 'carte'],
-    ['discret', 'jauge-vide'], ['sur-principal', 'principal'], ['sur-fort', 'fort'], ['sur-vert', 'vert-clair'],
-  ]);
-  // Les éléments d'interface : « + » et son icône, bords de champs, jauge, sélection, contour de focus.
-  exiger(3, [
-    ['principal', 'fond'], ['principal', 'carte'], ['principal', 'puce'], ['bord-champ', 'carte'], ['bord-champ', 'champ'],
-    ['bord-champ', 'fond'], ['jauge-pleine', 'jauge-vide'], ['fort', 'carte'], ['fort', 'fond'], ['texte', 'fond'],
-  ]);
+test('Les couleurs ont un contraste suffisant, dans le thème clair comme dans le sombre.', () => {
+  const themes = couleursDesThemes();
+  for (const [nom, couleur] of [['clair', themes.clair], ['sombre', themes.sombre]]) {
+    const exiger = (minimum, paires) => {
+      for (const [a, b] of paires) {
+        assert.ok(couleur[a] && couleur[b], `${nom} : couleur absente : ${a} ou ${b}`);
+        const valeur = contraste(couleur[a], couleur[b]);
+        assert.ok(valeur >= minimum, `${nom} : ${a} sur ${b} : ${valeur.toFixed(2)} (minimum ${minimum})`);
+      }
+    };
+    // Les textes.
+    exiger(4.5, [
+      ['texte', 'fond'], ['texte', 'carte'], ['texte', 'puce'], ['texte', 'champ'], ['texte', 'accent-doux'],
+      ['texte', 'a-completer'], ['texte', 'jauge-vide'], ['discret', 'champ'], ['discret', 'fond'], ['discret', 'carte'],
+      ['sur-principal', 'principal'], ['sur-fort', 'fort'],
+      // Les valeurs proposées (pointillé) se lisent aussi : 4,5 : 1 sur le champ.
+      ['propose', 'champ'], ['propose', 'carte'],
+      // Le framboise en texte : charge cible, « ✓ », onglet actif de la barre.
+      ['principal', 'carte'], ['principal', 'fond'],
+    ]);
+    // Les éléments d'interface : « + », bords de champs, jauge, sélection, contour de focus.
+    exiger(3, [
+      ['principal', 'puce'], ['bord-champ', 'carte'], ['bord-champ', 'champ'],
+      ['bord-champ', 'fond'], ['jauge-pleine', 'jauge-vide'], ['fort', 'carte'], ['fort', 'fond'], ['texte', 'fond'],
+    ]);
+  }
+});
+
+test('Le thème sombre redéfinit toutes les couleurs claires, sans en oublier.', () => {
+  const { clair, surchargeSombre } = couleursDesThemes();
+  assert.deepEqual(Object.keys(clair).filter((c) => !surchargeSombre.includes(c)), []);
 });
 
 test('Au lancement, l\'appli demande le stockage durable.', () => {

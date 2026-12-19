@@ -17,8 +17,8 @@ export const donneesVides = () => ({
   exercices: [], // { id, nom, categorie, zones, mouvement, coefficient, estCompetition }
   blocs: [], // { id, nom, semaines, debut, etat }
   seances: [], // { id, blocId, semaine, numero, libre, date, note }
-  lignes: [], // { id, seanceId, exerciceId, ordre, seriesPrevues, repsMin, repsMax, rpe, pasRpe, chargeCible, chargeCibleMax, pasCharge, chargeManuelle, note, saute }
-  series: [], // { id, ligneId, rang, reps, charge, horodatage }
+  lignes: [], // { id, seanceId, exerciceId, ordre, seriesPrevues, repsMin, repsMax, rpe, pasRpe, chargeCible, pasCharge (hausse par semaine), note, saute ; chargeCibleMax et chargeManuelle : anciens champs, lus mais plus écrits ni affichés }
+  series: [], // { id, ligneId, rang, reps, charge, rpe (facultatif : RPE réalisé), horodatage }
   prDepart: [], // { exerciceId, reps, charge, date }
   reglages: { tableauRPE: {}, derniereSauvegarde: null },
 });
@@ -162,6 +162,7 @@ export function verifier(donnees) {
     rang: rangValide,
     reps: facultatif(entier),
     charge: facultatif(positif),
+    rpe: facultatif((v) => nombre(v) && v >= 1 && v <= 10 && Number.isInteger(v * 2)),
     horodatage: facultatif(moment),
   });
 

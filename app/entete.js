@@ -21,7 +21,13 @@ export function afficherEntete(nom, sousPage) {
   const retour = element('retour');
   retour.hidden = !parent;
   if (parent) retour.setAttribute('href', `#/${parent}`);
-  element('plus').hidden = !(ecran.plus && sousPage === '');
+  // Sur l'écran de séance, le « + » (ajouter un exercice) viendra au jalon 6b-2 : il est là, grisé.
+  const surSeance = nom === 'seance';
+  element('plus').hidden = !(surSeance || (ecran.plus && sousPage === ''));
+  element('plus').disabled = surSeance;
+  element('plus').setAttribute('aria-label', surSeance ? 'Ajouter un exercice (bientôt)' : 'Ajouter');
+  // Les onglets des séances n'existent que sur l'écran de séance.
+  if (!surSeance) element('onglets').hidden = true;
 
   const jour = () => new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   if (nom === 'exercices' && sousPage === 'nouveau') titrer('Nouvel exercice', ecran.titre);

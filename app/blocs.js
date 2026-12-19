@@ -7,7 +7,7 @@ import {
   planRegeneration, regenererDansBloc, raisonSeanceGardee, supprimerSeance, raisonBlocGarde, supprimerBloc,
   SEMAINES_MAX,
 } from '../calcul/blocs.js';
-import { detailSuggestion } from '../calcul/charges.js';
+import { detailSuggestion, HAUSSE_PAR_DEFAUT } from '../calcul/charges.js';
 import { estimationBloc, formatTonnes } from '../calcul/tonnage.js';
 import { lignesDe, exerciceDe, seancesDuBloc, saisi } from '../calcul/commun.js';
 import { listeExercices } from '../calcul/exercices.js';
@@ -78,8 +78,7 @@ const repsTexte = (l) => (l.repsMin === l.repsMax ? `${l.repsMin}` : `${l.repsMi
 export const resumeLigne = (l) => [
   `${l.seriesPrevues} × ${repsTexte(l)}`,
   saisi(l.rpe) && `RPE ${nombreFr(l.rpe)}`,
-  saisi(l.chargeCible)
-    ? `${nombreFr(l.chargeCible)}${saisi(l.chargeCibleMax) ? `-${nombreFr(l.chargeCibleMax)}` : ''} kg` : 'sans charge',
+  saisi(l.chargeCible) ? `${nombreFr(l.chargeCible)} kg` : 'sans charge',
 ].filter(Boolean).join(' · ');
 
 function estimation(donnees, blocId, semaine, detaillee) {
@@ -151,10 +150,10 @@ function generation(donnees, bloc, rafraichir) {
       texte: [
         existe
           ? `Remplace ${pluriel(plan.lignesRemplacees, 'ligne')} : ${lesSemaines(plan.semainesRemplacees)}, recréée${plan.semainesRemplacees.length > 1 ? 's' : ''} d'après la semaine 1.`
-          : `Copier la semaine 1 vers la ${lesSemaines(plan.semaines)}, avec la hausse de RPE de chaque ligne.`,
+          : `Copier la semaine 1 vers la ${lesSemaines(plan.semaines)}, avec la hausse de RPE et de charge de chaque ligne.`,
         gardees,
         existe && 'Les corrections faites à la main dans les semaines remplacées sont perdues. Il n\'y a pas encore d\'annulation.',
-        plan.sansCharge ? `${pluriel(plan.sansCharge, 'ligne')} de force sans charge calculable (fourchette de reps, RPE ou 1RM manquant).` : '',
+        plan.sansCharge ? `${pluriel(plan.sansCharge, 'ligne')} sans charge cible en semaine 1 : rien à faire monter.` : '',
       ].filter(Boolean),
       choix: [[verbe, () => ecrire(erreur,
         (d) => regenererDansBloc(d, bloc.id, { nouvelId }), () => rafraichir())]],
@@ -306,11 +305,7 @@ function formulaireLigne(donnees, seance, ligne) {
   const rpe = decimal(ligne?.rpe);
   const pasRpe = decimal(ligne?.pasRpe ?? 0.5);
   const charge = decimal(ligne?.chargeCible);
-  const chargeMax = decimal(ligne?.chargeCibleMax);
-  const pasCharge = decimal(ligne?.pasCharge);
-  // Vrai dès que la charge, sa borne haute ou sa hausse sont touchées à la main ; « Prendre » le remet à faux.
-  let manuelle = ligne?.chargeManuelle ?? false;
-  for (const c of [charge, chargeMax, pasCharge]) c.addEventListener('input', () => { manuelle = true; });
+  const pasCharge = decimal(ligne?.pasCharge ?? HAUSSE_PAR_DEFAUT);
   const note = el('input', { type: 'text', autocomplete: 'off', value: ligne?.note ?? '' });
   const suggestion = el('div', { class: 'suggestion', 'aria-live': 'polite' });
   const erreur = zoneErreur();
@@ -337,9 +332,6 @@ function formulaireLigne(donnees, seance, ligne) {
       el('p', { class: 'discret secondaire' }, `${calcul}, arrondi à ${nombreFr(detail.kg)}`),
       bouton(`Prendre ${nombreFr(detail.kg)} kg`, () => {
         charge.value = nombreFr(detail.kg);
-        chargeMax.value = '';
-        pasCharge.value = '';
-        manuelle = false;
       })));
   };
   for (const c of [exercice, repsMin, repsMax, rpe]) c.addEventListener('input', proposer);
@@ -357,9 +349,7 @@ function formulaireLigne(donnees, seance, ligne) {
         rpe: lireNombre(rpe.value),
         pasRpe: lireNombre(pasRpe.value),
         chargeCible: lireNombre(charge.value),
-        chargeCibleMax: lireNombre(chargeMax.value),
         pasCharge: lireNombre(pasCharge.value),
-        chargeManuelle: manuelle,
         note: note.value,
       };
     } catch (e) {
@@ -382,10 +372,9 @@ function formulaireLigne(donnees, seance, ligne) {
       champ('Hausse de RPE par semaine', pasRpe),
       suggestion,
       champ('Charge cible en kg (facultatif)', charge),
-      champ('Charge max en kg (seulement pour une fourchette)', chargeMax),
-      champ('Hausse de charge par semaine en kg (facultatif)', pasCharge),
+      champ('Hausse de charge par semaine en kg', pasCharge),
       el('p', { class: 'discret secondaire' },
-        'Un poids seul suit le tableau RPE aux semaines suivantes. Pour le fixer, ou le faire monter de x kg par semaine, saisissez une hausse (0 = même poids) ou une charge max.'),
+        `Les semaines suivantes montent de ${nombreFr(HAUSSE_PAR_DEFAUT)} kg par semaine, sauf si vous changez ce chiffre (0 = même poids). Le tableau RPE ne sert plus qu'à la suggestion de la semaine 1.`),
       champ('Note du coach', note),
       seance.semaine === 1 && el('p', { class: 'discret secondaire' },
         'Les semaines déjà créées ne changent pas quand vous modifiez la semaine 1.'),

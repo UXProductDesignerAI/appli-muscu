@@ -1,19 +1,17 @@
-// Écran Séance (US-37, US-39) : une carte par exercice, toutes les séries visibles, « Fait » et menu « ⋯ ».
+// Écran Séance (US-37, US-39) : séances de la semaine en onglets, une carte par exercice,
+// une ligne d'écran par ligne du programme (3 × 5 identiques = une seule ligne).
 // Les règles sont dans calcul/ ; ici on affiche et on enregistre.
-// Une valeur proposée (contour pointillé) n'est jamais enregistrée toute seule (US-03).
+// Une valeur proposée (pointillé) n'est jamais enregistrée toute seule (US-03) : seul « Fait » l'enregistre.
 import { depot, nouvelId, maintenant } from './donnees.js';
 import { el, nombreFr, messageDe } from './dom.js';
 import { icone } from './icones.js';
-import { bouton, zoneErreur, avecConfirmation, suppressionLigne, resumeLigne, pluriel, ecrire } from './blocs.js';
-import { lignesDe, exerciceDe, seriesDe, serieValide } from '../calcul/commun.js';
-import { statutSeance, objectifs, dureeMinutes, tonnageSeance, ligneComplete } from '../calcul/seances.js';
+import { bouton, zoneErreur, suppressionLigne, resumeLigne, ecrire } from './blocs.js';
+import { lignesDe, exerciceDe } from '../calcul/commun.js';
+import { ligneComplete, seancesDeLaSemaine } from '../calcul/seances.js';
 import { deplacerLigne } from '../calcul/blocs.js';
-import { saisirSerie, propositions, derniereFois, rangsDe, faitPossible, validerSerie, faitLigne, defaireLigne } from '../calcul/saisie.js';
+import { propositions, valeursNotees, semaineDerniere, faitLigne, defaireLigne, typeExercice } from '../calcul/saisie.js';
 import { lireNombre } from '../calcul/reglages.js';
-import { formatTonnes } from '../calcul/tonnage.js';
 
-const STATUTS = { 'à faire': 'À faire', 'en cours': 'En cours', 'non terminée': 'Non terminée',
-  terminée: 'Terminée', 'terminée, accessoires incomplets': 'Terminée, accessoires incomplets' };
 const contexte = { nouvelId, maintenant };
 
 // Les écritures de cet écran passent une par une : un champ qu'on quitte et un bouton qu'on touche
@@ -21,170 +19,149 @@ const contexte = { nouvelId, maintenant };
 let file = Promise.resolve();
 const enfiler = (tache) => { file = file.then(tache, tache); return file; };
 
-// ---------- Une série ----------
+const repsTexte = (l) => (l.repsMin === l.repsMax ? `${l.repsMin}` : `${l.repsMin}-${l.repsMax}`);
+const libelleProgramme = (l) => [
+  l.seriesPrevues ? `${l.seriesPrevues} × ${repsTexte(l)}` : `${repsTexte(l)} reps`,
+  l.rpe !== null && l.rpe !== undefined && `@\u00a0${nombreFr(l.rpe)}`,
+].filter(Boolean).join(' ');
 
-// Un champ de reps ou de charge. « propose » : valeur proposée ; « note » : valeur enregistrée (ou null).
-// Style : pointillé = proposé, pas encore noté ; trait épais violet = différent de la proposition (« modifié »).
-function champSerie({ libelle, entier, note, propose, quandChange }) {
-  let stocke = note !== null;
-  const input = el('input', { type: 'text', inputmode: entier ? 'numeric' : 'decimal', autocomplete: 'off',
-    'aria-label': libelle, value: nombreFr(note ?? propose) });
-  const style = () => {
-    const texte = input.value.trim();
-    let valeur = null;
-    try { valeur = lireNombre(texte); } catch { /* texte illisible : signalé à l'enregistrement */ }
-    const modifie = propose !== null && texte !== '' && valeur !== propose;
-    input.classList.toggle('modifie', modifie);
-    input.classList.toggle('propose', !modifie && !stocke && propose !== null);
-    input.classList.remove('a-completer');
-  };
-  style();
-  input.addEventListener('input', style);
-  input.addEventListener('change', () => quandChange(input));
-  return { input, style, fixer: (oui) => { stocke = oui; style(); } };
+// Lit un champ : un nombre, null s'il est vide, ou undefined s'il est illisible.
+function lire(input) {
+  try { return lireNombre(input.value); } catch { return undefined; }
 }
 
-// ---------- Une carte d'exercice ----------
+// ---------- Une ligne d'écran ----------
 
-function carteExercice(ctx, ligne, rang, total) {
-  const { donnees, seance } = ctx;
-  const exercice = exerciceDe(donnees, ligne.exerciceId);
-  const prop = propositions(donnees, ligne);
-  const dernier = derniereFois(donnees, ligne.exerciceId, seance.id);
-  const series = seriesDe(donnees, ligne.id);
-  const erreur = zoneErreur();
-  const champs = new Map(); // rang -> { reps, charge }
-  const coches = new Map(); // rang -> (valide) => met la coche à jour
+function ligneEcran(ctx, ligne, premiere, erreur) {
+  const exercice = exerciceDe(ctx.donnees, ligne.exerciceId);
+  const prop = propositions(ctx.donnees, ligne);
+  const dernier = semaineDerniere(ctx.donnees, ligne);
+  const nom = `${exercice.nom}, ${libelleProgramme(ligne)}`;
+  const etat = { fait: false, notees: null };
+  const actualiserEtat = () => {
+    etat.fait = ligneComplete(ctx.donnees, ligne);
+    etat.notees = valeursNotees(ctx.donnees, ligne);
+  };
+  actualiserEtat();
 
-  // Une écriture, puis la carte et le résumé sont refaits d'après les données relues.
-  // Rend { ok, e } : un refus s'affiche sur la carte, rien n'est changé.
-  const ecrireCarte = (modification) => enfiler(async () => {
+  const depart = etat.notees ?? prop;
+  const champs = [
+    ['charge', 'kg', 'decimal', depart.charge],
+    ['reps', 'reps', 'numeric', depart.reps],
+    ['rpe', 'RPE', 'decimal', depart.rpe],
+  ].map(([cle, libelle, mode, valeur]) => ({
+    cle,
+    input: el('input', { type: 'text', inputmode: mode, autocomplete: 'off', class: 'valeur',
+      'aria-label': `${nom} : ${libelle}`, value: nombreFr(valeur) }),
+  }));
+
+  const bouton44 = el('button', { type: 'button', class: 'fait' });
+  const note = el('p', { class: 'repere', hidden: true });
+
+  // Pointillé = proposé ; plein framboise = enregistré ; contour foncé = valeur que j'ai changée.
+  const style = () => {
+    for (const { cle, input } of champs) {
+      const texte = input.value.trim();
+      const reference = etat.fait ? etat.notees?.[cle] ?? null : prop[cle];
+      const modifie = texte !== '' && lire(input) !== reference;
+      input.classList.toggle('modifie', modifie);
+      input.classList.toggle('saisi', etat.fait && texte !== '' && !modifie);
+      input.classList.remove('a-completer');
+    }
+    const [charge, reps] = champs.map((c) => lire(c.input));
+    bouton44.textContent = etat.fait ? '✓' : 'Fait';
+    bouton44.classList.toggle('fini', etat.fait);
+    bouton44.setAttribute('aria-pressed', String(etat.fait));
+    bouton44.setAttribute('aria-label', `${etat.fait ? 'Fait, toucher pour défaire' : 'Fait'} : ${nom}`);
+    bouton44.disabled = !etat.fait && !(charge > 0 && reps > 0);
+    // Des séries notées autrement (anciennes saisies) : la ligne montre la première, la note liste les autres.
+    const notees = etat.notees;
+    note.hidden = !notees || notees.uniformes;
+    if (!note.hidden) {
+      note.textContent = `Séries notées : ${notees.series.map((s) => `${nombreFr(s.charge)} kg × ${s.reps}`).join(' · ')}`;
+    }
+  };
+
+  // Ce que l'écran affiche. Un texte illisible, des reps ou une charge vides ou à zéro : refusés, champ « à compléter ».
+  const affichees = () => {
+    const valeurs = {};
+    for (const { cle, input } of champs) {
+      try { valeurs[cle] = lireNombre(input.value); } catch (e) { signaler(e, [cle]); return null; }
+    }
+    return valeurs;
+  };
+  const marquer = (cles) => {
+    for (const { cle, input } of champs) if (cles.includes(cle)) input.classList.add('a-completer');
+  };
+  const signaler = (e, cles) => { erreur.textContent = messageDe(e); marquer(cles); };
+  const manquants = (valeurs) => ['charge', 'reps'].filter((c) => !(valeurs[c] > 0));
+
+  const ecrireLigne = (modification) => enfiler(async () => {
     erreur.textContent = '';
     try {
       await depot.ecrire(modification);
-      await ctx.actualiser(ligne.id);
-      return { ok: true };
-    } catch (e) {
-      erreur.textContent = messageDe(e);
-      return { ok: false, e };
-    }
-  });
-
-  // Ce que l'écran affiche, rang par rang (null = champ vide). Un texte illisible lève un refus.
-  const affichees = (rangs) => Object.fromEntries(rangs.map((r) => {
-    const f = champs.get(r);
-    return [r, { reps: lireNombre(f.reps.input.value), charge: lireNombre(f.charge.input.value) }];
-  }));
-  // Les champs vides ou à zéro de ces séries passent en « à compléter ».
-  const signaler = (e, rangs) => {
-    erreur.textContent = messageDe(e);
-    for (const r of rangs) {
-      for (const f of [champs.get(r).reps, champs.get(r).charge]) {
-        if (!(Number(f.input.value.trim().replace(',', '.')) > 0)) f.input.classList.add('a-completer');
-      }
-    }
-  };
-
-  // Un champ quitté : sa valeur est enregistrée seule, sans valider la série. Vide : retour à la proposition.
-  const noterChamp = (rangSerie, nom) => (input) => enfiler(async () => {
-    erreur.textContent = '';
-    try {
-      const valeur = lireNombre(input.value);
-      await depot.ecrire((d) => saisirSerie(d, { ligneId: ligne.id, rang: rangSerie, [nom]: valeur }, contexte));
-      const champ = champs.get(rangSerie)[nom];
-      if (valeur === null) input.value = nombreFr(prop[nom]);
-      champ.fixer(valeur !== null);
       ctx.donnees = await depot.lire();
-      const s = seriesDe(ctx.donnees, ligne.id).find((x) => x.rang === rangSerie);
-      coches.get(rangSerie)(s !== undefined && serieValide(s));
-      ctx.actualiserResume();
+      actualiserEtat();
+      style();
+      ctx.majOnglets();
+      return true;
     } catch (e) {
       erreur.textContent = messageDe(e);
+      return false;
     }
   });
 
-  const retablir = (rangSerie, nom) => () => ecrireCarte(
-    (d) => saisirSerie(d, { ligneId: ligne.id, rang: rangSerie, [nom]: null }, contexte));
+  bouton44.addEventListener('click', () => {
+    if (etat.fait) {
+      // Un second toucher défait la ligne ; les valeurs restent à l'écran, non enregistrées.
+      ecrireLigne((d) => defaireLigne(d, ligne.id));
+      return;
+    }
+    const valeurs = affichees();
+    if (!valeurs) return;
+    ecrireLigne((d) => faitLigne(d, ligne.id, valeurs, contexte)).then((ok) => { if (!ok) marquer(manquants(valeurs)); });
+  });
 
-  const rangs = rangsDe(donnees, ligne);
-  const prevus = rangs.filter((r) => r <= ligne.seriesPrevues);
-  const lignesSeries = rangs.map((r) => {
-    const s = series.find((x) => x.rang === r);
-    let valide = s !== undefined && serieValide(s);
-    const reps = champSerie({ libelle: `Série ${r}, reps`, entier: true, note: s?.reps ?? null, propose: prop.reps,
-      quandChange: noterChamp(r, 'reps') });
-    const charge = champSerie({ libelle: `Série ${r}, charge en kg`, entier: false, note: s?.charge ?? null,
-      propose: prop.charge, quandChange: noterChamp(r, 'charge') });
-    champs.set(r, { reps, charge });
-
-    const coche = el('button', { type: 'button', class: 'coche', onclick: () => {
-      if (valide) {
-        ecrireCarte((d) => saisirSerie(d, { ligneId: ligne.id, rang: r, reps: null, charge: null }, contexte));
+  for (const { input } of champs) {
+    input.addEventListener('input', () => { erreur.textContent = ''; style(); });
+    // Sur une ligne déjà faite, un champ corrigé est enregistré en le quittant (toutes les séries de la ligne).
+    input.addEventListener('change', () => {
+      if (!etat.fait) return;
+      const valeurs = affichees();
+      if (!valeurs) return;
+      const vides = manquants(valeurs);
+      if (vides.length) {
+        erreur.textContent = 'Indiquez les reps et une charge supérieure à 0.';
+        marquer(vides);
         return;
       }
-      let valeurs;
-      try { valeurs = affichees([r]); } catch (e) { signaler(e, [r]); return; }
-      ecrireCarte((d) => validerSerie(d, { ligneId: ligne.id, rang: r, ...valeurs[r] }, contexte))
-        .then(({ ok, e }) => { if (!ok) signaler(e, [r]); });
-    } });
-    coche.append(icone('coche'));
-    const majCoche = (oui) => {
-      valide = oui;
-      coche.classList.toggle('faite', oui);
-      coche.setAttribute('aria-pressed', String(oui));
-      coche.setAttribute('aria-label', oui ? `Série ${r} faite : toucher pour effacer` : `Valider la série ${r}`);
-    };
-    coches.set(r, majCoche);
-    majCoche(valide);
-
-    // Une ligne de rappel par champ modifié, avec « Rétablir » (la valeur prévue revient, non enregistrée).
-    const rappels = [['reps', reps, 'reps', prop.reps], ['charge', charge, 'kg', prop.charge]]
-      .filter(([, , , prevu]) => prevu !== null)
-      .map(([nom, champ, unite, prevu]) => {
-        const rappel = el('div', { class: 'rappel', hidden: true },
-          el('span', { class: 'secondaire' }, `Série ${r}, prévu : ${nombreFr(prevu)} ${unite}`),
-          bouton('Rétablir', retablir(r, nom), 'petit'));
-        const maj = () => { rappel.hidden = !champ.input.classList.contains('modifie'); };
-        champ.input.addEventListener('input', maj);
-        champ.input.addEventListener('change', maj);
-        maj();
-        return rappel;
-      });
-    return el('li', { class: 'serie' },
-      el('span', { class: 'rang', 'aria-hidden': 'true' }, String(r)),
-      reps.input, charge.input, coche, rappels);
-  });
-
-  // « Fait » : actif quand toutes les séries prévues ont des reps et une charge à l'écran.
-  // Une fois la ligne complète : « Fait » et « Défaire ». Absent sur une fourchette et sur une séance libre.
-  let zoneFait = null;
-  if (faitPossible(donnees, ligne)) {
-    if (ligneComplete(donnees, ligne)) {
-      zoneFait = el('div', { class: 'fait' }, el('span', { class: 'badge force' }, 'Fait'),
-        avecConfirmation('Défaire', () => ({
-          texte: [`Effacer les séries notées de « ${exercice.nom} » ?`],
-          choix: [['Défaire', () => ecrireCarte((d) => defaireLigne(d, ligne.id))]],
-        })));
-    } else {
-      zoneFait = bouton('Fait', () => {
-        let valeurs;
-        try { valeurs = affichees(prevus); } catch (e) { signaler(e, prevus); return; }
-        ecrireCarte((d) => faitLigne(d, ligne.id, valeurs, contexte))
-          .then(({ ok, e }) => { if (!ok) signaler(e, prevus); });
-      }, 'principal');
-      const verifier = () => {
-        zoneFait.disabled = !prevus.every((r) => {
-          try {
-            return lireNombre(champs.get(r).reps.input.value) > 0 && lireNombre(champs.get(r).charge.input.value) > 0;
-          } catch { return false; }
-        });
-      };
-      for (const f of champs.values()) for (const c of [f.reps, f.charge]) c.input.addEventListener('input', verifier);
-      verifier();
-    }
+      ecrireLigne((d) => faitLigne(d, ligne.id, valeurs, contexte));
+    });
   }
+  style();
 
-  // Menu « ⋯ » : Modifier le prévu, Descendre, Supprimer (US-39).
+  const [charge, reps, rpe] = champs;
+  return el('div', { class: `ligne-prog${premiere ? ' premiere' : ''}`, 'data-ligne': ligne.id },
+    el('div', { class: 'rang' },
+      el('div', {},
+        el('div', { class: 'prevu' }, libelleProgramme(ligne), ligne.note && el('small', {}, ligne.note)),
+        saisiePositive(ligne.chargeCible) && el('div', { class: 'cible' }, `${nombreFr(ligne.chargeCible)} kg`)),
+      charge.input, reps.input, rpe.input, bouton44),
+    dernier && el('p', { class: 'repere' }, 'Sem. dernière : ',
+      el('b', {}, `${nombreFr(dernier.charge)} kg × ${dernier.reps}${dernier.rpe === null ? '' : ` @ ${nombreFr(dernier.rpe)}`}`)),
+    note);
+}
+
+const saisiePositive = (v) => v !== null && v !== undefined && v > 0;
+
+// ---------- Une carte d'exercice (une ou deux lignes du programme : top set puis back-off) ----------
+
+function carteExercice(ctx, groupe, tous) {
+  const { donnees, seance } = ctx;
+  const exercice = exerciceDe(donnees, groupe[0].exerciceId);
+  const erreur = zoneErreur();
+
+  // Menu « ⋯ » : par ligne, Modifier le prévu, Descendre, Supprimer (US-39).
   const menu = el('div', { class: 'menu-ligne', hidden: true });
   const ouvrir = el('button', { type: 'button', class: 'icone', 'aria-label': `Options de ${exercice.nom}`,
     'aria-expanded': 'false', onclick: () => {
@@ -192,71 +169,73 @@ function carteExercice(ctx, ligne, rang, total) {
       ouvrir.setAttribute('aria-expanded', String(!menu.hidden));
     } });
   ouvrir.append(icone('options'));
-  menu.append(
-    el('a', { class: 'bouton', href: `#/edition/${encodeURIComponent(seance.id)}/${encodeURIComponent(ligne.id)}` }, 'Modifier le prévu'),
-    rang < total - 1 && bouton('Descendre', () => ecrire(erreur, (d) => deplacerLigne(d, ligne.id, 1), ctx.rafraichir)),
-    suppressionLigne(donnees, ligne, ctx.rafraichir));
+  for (const ligne of groupe) {
+    menu.append(
+      groupe.length > 1 && el('p', { class: 'secondaire discret' }, resumeLigne(ligne)),
+      el('a', { class: 'bouton', href: `#/edition/${encodeURIComponent(seance.id)}/${encodeURIComponent(ligne.id)}` }, 'Modifier le prévu'),
+      tous.indexOf(ligne) < tous.length - 1 && bouton('Descendre', () => ecrire(erreur, (d) => deplacerLigne(d, ligne.id, 1), ctx.rafraichir)),
+      suppressionLigne(donnees, ligne, ctx.rafraichir));
+  }
 
-  return el('li', { class: 'carte exercice', 'data-ligne': ligne.id },
-    el('div', { class: 'tete-carte' }, el('h2', {}, exercice.nom), ouvrir),
+  return el('li', { class: 'carte exercice', 'data-lignes': groupe.map((l) => l.id).join(' ') },
+    el('div', { class: 'titre-exo' },
+      el('h2', {}, exercice.nom), el('span', { class: 'pastille' }, typeExercice(donnees, exercice.id)),
+      el('span', { class: 'espace' }), ouvrir),
     menu,
-    el('p', { class: 'secondaire' }, resumeLigne(ligne)),
-    ligne.note && el('p', { class: 'discret secondaire' }, ligne.note),
-    dernier && el('p', { class: 'discret secondaire' }, `Dernière fois : ${nombreFr(dernier.charge)} kg × ${dernier.reps}`),
-    rangs.length > 0 && el('div', { class: 'serie tete-serie', 'aria-hidden': 'true' },
-      el('span', {}, 'N°'), el('span', {}, 'Reps'), el('span', {}, 'Charge (kg)'), el('span', {})),
-    el('ul', { class: 'liste series' }, lignesSeries),
-    zoneFait,
+    el('div', { class: 'colonnes', 'aria-hidden': 'true' },
+      el('span'), el('span', {}, 'kg'), el('span', {}, 'reps'), el('span', {}, 'RPE'), el('span')),
+    groupe.map((l, i) => ligneEcran(ctx, l, i === 0, erreur)),
     erreur);
 }
 
-// ---------- L'écran ----------
+// Lignes qui se suivent sur le même exercice : une seule carte.
+function grouper(lignes) {
+  const groupes = [];
+  for (const l of lignes) {
+    const dernier = groupes.at(-1);
+    if (dernier && dernier[0].exerciceId === l.exerciceId) dernier.push(l);
+    else groupes.push([l]);
+  }
+  return groupes;
+}
 
-function resume(donnees, seance) {
-  const { statut, accessoires } = statutSeance(donnees, seance);
-  const obj = objectifs(donnees, seance);
-  const kg = tonnageSeance(donnees, seance.id);
-  const duree = dureeMinutes(donnees, seance);
-  return el('div', { class: 'carte', role: 'status' },
-    el('p', {}, el('span', { class: statut.startsWith('terminée') ? 'badge force' : 'badge' }, STATUTS[statut]),
-      accessoires && ` accessoires ${accessoires.faits}/${accessoires.total}`),
-    obj && el('p', { class: 'secondaire' }, `Objectifs ${obj.atteints}/${obj.total} atteints`),
-    el('p', { class: 'secondaire' }, `Tonnage : ${kg > 0 ? formatTonnes(kg) : '—'}`),
-    duree > 0 && el('p', { class: 'secondaire' }, `Durée : ${pluriel(duree, 'minute')}`));
+// ---------- Les onglets et l'écran ----------
+
+// Les séances de la semaine, en haut de l'écran. Un changement d'onglet remplace l'adresse (le retour ramène à l'accueil).
+function onglets(donnees, seance) {
+  return seancesDeLaSemaine(donnees, seance.blocId, seance.semaine).map((s) => {
+    const adresse = `#/seance/${encodeURIComponent(s.seance.id)}`;
+    const lien = el('a', {
+      href: adresse,
+      class: s.statut.startsWith('terminée') ? 'termine' : false,
+      'aria-current': s.seance.id === seance.id ? 'page' : false,
+      'aria-label': `Séance ${s.seance.numero}${s.statut.startsWith('terminée') ? ', terminée' : ''}`,
+    }, el('span', { class: 'long' }, 'Séance\u00a0'), String(s.seance.numero));
+    lien.addEventListener('click', (evenement) => {
+      evenement.preventDefault();
+      if (s.seance.id === seance.id) return;
+      history.replaceState(history.state, '', adresse);
+      dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    return lien;
+  });
 }
 
 function vueSeance(donneesDepart, seance, rafraichir) {
   const ctx = { donnees: donneesDepart, seance, rafraichir };
-  const zoneResume = el('div');
-  const liste = el('ul', { class: 'liste' });
-  const construire = () => {
-    const lignes = lignesDe(ctx.donnees, seance.id);
-    zoneResume.replaceChildren(resume(ctx.donnees, seance));
-    return lignes;
+  ctx.majOnglets = () => {
+    const zone = document.getElementById('onglets');
+    if (zone && !seance.libre) zone.replaceChildren(...onglets(ctx.donnees, seance));
   };
-  ctx.actualiserResume = async () => {
-    ctx.donnees = await depot.lire();
-    zoneResume.replaceChildren(resume(ctx.donnees, seance));
-  };
-  // Une seule carte est refaite : les champs des autres gardent ce qu'on y tape.
-  ctx.actualiser = async (ligneId) => {
-    ctx.donnees = await depot.lire();
-    const lignes = lignesDe(ctx.donnees, seance.id);
-    const ligne = lignes.find((l) => l.id === ligneId);
-    const ancienne = liste.querySelector(`[data-ligne="${CSS.escape(ligneId)}"]`);
-    if (ligne && ancienne) ancienne.replaceWith(carteExercice(ctx, ligne, lignes.indexOf(ligne), lignes.length));
-    zoneResume.replaceChildren(resume(ctx.donnees, seance));
-  };
-  const lignes = construire();
-  liste.append(...lignes.map((l, i) => carteExercice(ctx, l, i, lignes.length)));
+  const lignes = lignesDe(ctx.donnees, seance.id);
   const bloc = ctx.donnees.blocs.find((b) => b.id === seance.blocId);
   const contenu = [
-    zoneResume,
     !lignes.length && el('p', { class: 'carte discret' }, 'Aucun exercice dans cette séance.'),
-    liste,
+    el('ul', { class: 'liste' }, grouper(lignes).map((g) => carteExercice(ctx, g, lignes))),
   ].filter(Boolean);
-  contenu.titre = seance.libre ? 'Séance libre' : `Séance ${seance.numero}`;
-  contenu.sousTitre = seance.libre ? 'Saisie' : `${bloc?.nom ?? ''} · semaine ${seance.semaine}`;
+  contenu.titre = seance.libre ? 'Séance libre' : `${bloc?.nom ?? 'Bloc'} · Semaine\u00a0${seance.semaine}`;
+  contenu.sousTitre = seance.libre ? 'Saisie' : `Séance ${seance.numero}`;
+  contenu.onglets = seance.libre ? [] : onglets(ctx.donnees, seance);
   return contenu;
 }
 

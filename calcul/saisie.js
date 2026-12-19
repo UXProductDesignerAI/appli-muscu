@@ -1,11 +1,12 @@
 // Saisir ou corriger une série (US-02, US-20). Aucun écran, aucun stockage.
 // Rend de nouvelles données sans modifier celles reçues.
-// reps / charge : une valeur = la noter ; null = effacer ; absent = ne pas toucher.
+// reps / charge / rpe : une valeur = la noter ; null = effacer ; absent = ne pas toucher.
+// Le RPE réalisé est facultatif ; une série sans reps ni charge n'existe pas.
 // La charge cible n'est jamais recopiée (US-03).
-import { saisi, serieValide, seriesDe } from './commun.js';
+import { saisi, serieValide, seriesDe, lignesDe, seancesDuBloc, estForce, exerciceDe } from './commun.js';
 import { Refus } from '../stockage/schema.js';
 
-export function saisirSerie(donnees, { ligneId, rang, reps, charge }, { nouvelId, maintenant }) {
+export function saisirSerie(donnees, { ligneId, rang, reps, charge, rpe }, { nouvelId, maintenant }) {
   const ancienne = donnees.series.find((s) => s.ligneId === ligneId && s.rang === rang);
   const serie = {
     id: ancienne?.id,
@@ -13,11 +14,13 @@ export function saisirSerie(donnees, { ligneId, rang, reps, charge }, { nouvelId
     rang,
     reps: reps === undefined ? ancienne?.reps ?? null : reps,
     charge: charge === undefined ? ancienne?.charge ?? null : charge,
+    rpe: rpe === undefined ? ancienne?.rpe ?? null : rpe,
     // L'heure de la première saisie reste, même après une correction.
     horodatage: ancienne?.horodatage ?? maintenant().toISOString(),
   };
   const autres = donnees.series.filter((s) => s !== ancienne);
   if (!saisi(serie.reps) && !saisi(serie.charge)) return { ...donnees, series: autres };
+  if (!saisi(serie.rpe)) delete serie.rpe;
   serie.id ??= nouvelId();
   return {
     ...donnees,
@@ -26,8 +29,9 @@ export function saisirSerie(donnees, { ligneId, rang, reps, charge }, { nouvelId
 }
 
 // ---------- Écran de séance (US-37) ----------
-// Une valeur « proposée » n'est jamais enregistrée toute seule : elle ne compte qu'une fois validée
-// par la coche d'une série ou par « Fait » (SPEC §6.1, US-03).
+// Une ligne d'écran = une ligne du programme : « Fait » note d'un geste toutes ses séries avec les mêmes valeurs.
+// Une valeur « proposée » n'est jamais enregistrée toute seule (SPEC §6.1, US-03).
+
 // Dernière fois qu'un exercice a été saisi, hors la séance « sauf » : la série la plus lourde
 // de la séance qui a la série saisie la plus récente. null si jamais fait.
 export function derniereFois(donnees, exerciceId, sauf) {
@@ -41,55 +45,62 @@ export function derniereFois(donnees, exerciceId, sauf) {
   return { reps: lourde.reps, charge: lourde.charge };
 }
 
-// Valeurs proposées pour toutes les séries d'une ligne (null = rien à proposer).
-// Reps : seulement si elles sont fixes. Charge : le poids fixe de la ligne ; rien pour une fourchette
-// (la fenêtre de « Fait » vient au jalon 6b-2) ; sans charge cible, la dernière charge saisie.
+const laPlusLourde = (series) =>
+  series.reduce((a, b) => (b.charge > a.charge || (b.charge === a.charge && b.reps > a.reps) ? b : a));
+
+// Repère « Sem. dernière » : la même ligne (même séance, même exercice) la semaine d'avant.
+// null s'il n'y en a pas ou si rien n'y est noté.
+export function semaineDerniere(donnees, ligne) {
+  const seance = donnees.seances.find((s) => s.id === ligne.seanceId);
+  if (!seance || seance.libre || !(seance.semaine > 1)) return null;
+  const avant = seancesDuBloc(donnees, seance.blocId)
+    .find((s) => s.numero === seance.numero && s.semaine === seance.semaine - 1);
+  if (!avant) return null;
+  const memes = (seanceId) => lignesDe(donnees, seanceId).filter((l) => l.exerciceId === ligne.exerciceId);
+  const source = memes(avant.id)[memes(seance.id).findIndex((l) => l.id === ligne.id)];
+  const valides = source ? seriesDe(donnees, source.id).filter(serieValide) : [];
+  if (!valides.length) return null;
+  const { reps, charge, rpe } = laPlusLourde(valides);
+  return { reps, charge, rpe: rpe ?? null };
+}
+
+// Valeurs proposées pour la ligne (null = rien à proposer).
+// Reps : seulement si elles sont fixes. Charge : la charge cible, sinon la dernière charge saisie pour l'exercice.
+// RPE : le RPE prévu.
 export function propositions(donnees, ligne) {
   const reps = saisi(ligne.repsMin) && ligne.repsMin === ligne.repsMax ? ligne.repsMin : null;
-  let charge = null;
-  if (saisi(ligne.chargeCibleMax)) charge = null;
-  else if (saisi(ligne.chargeCible)) charge = ligne.chargeCible;
-  else charge = derniereFois(donnees, ligne.exerciceId, ligne.seanceId)?.charge ?? null;
-  return { reps, charge };
+  const charge = saisi(ligne.chargeCible) ? ligne.chargeCible
+    : derniereFois(donnees, ligne.exerciceId, ligne.seanceId)?.charge ?? null;
+  return { reps, charge, rpe: saisi(ligne.rpe) ? ligne.rpe : null };
 }
 
-// Nombre de séries à afficher : celles prévues, et celles déjà saisies au-delà.
-export function rangsDe(donnees, ligne) {
-  const dernier = Math.max(ligne.seriesPrevues ?? 0, ...seriesDe(donnees, ligne.id).map((s) => s.rang));
-  return Array.from({ length: dernier }, (_, i) => i + 1);
-}
-
-// « Fait » existe-t-il sur cette ligne ? Pas sur une séance libre, ni sur une fourchette de reps,
-// ni sur une fourchette de charge (6b-2).
-export function faitPossible(donnees, ligne) {
-  const seance = donnees.seances.find((s) => s.id === ligne.seanceId);
-  return !seance?.libre && propositions(donnees, ligne).reps !== null && !saisi(ligne.chargeCibleMax);
+// Ce qui est noté sur la ligne : les valeurs de sa première série, et « uniformes » si les autres séries
+// sont identiques. null si aucune série n'est validée.
+export function valeursNotees(donnees, ligne) {
+  const series = seriesDe(donnees, ligne.id).filter(serieValide);
+  if (!series.length) return null;
+  const [premiere] = series;
+  const rpeDe = (s) => (saisi(s.rpe) ? s.rpe : null);
+  return {
+    reps: premiere.reps, charge: premiere.charge, rpe: rpeDe(premiere),
+    uniformes: series.every((s) => s.reps === premiere.reps && s.charge === premiere.charge && rpeDe(s) === rpeDe(premiere)),
+    series,
+  };
 }
 
 const positif = (v) => saisi(v) && v > 0;
+export const rpeValide = (v) => Number.isFinite(v) && v >= 1 && v <= 10 && Number.isInteger(v * 2);
 
-// Valide une série : reps et charge saisies, sinon proposées. Jamais l'un sans l'autre, jamais 0.
-export function validerSerie(donnees, { ligneId, rang, reps, charge }, contexte) {
+// « Fait » : toutes les séries prévues de la ligne, d'un geste. « valeurs » : ce que l'écran affiche.
+// Reps et charge sont obligatoires (jamais l'un sans l'autre, jamais 0) ; le RPE est facultatif.
+export function faitLigne(donnees, ligneId, { reps, charge, rpe }, contexte) {
   const ligne = donnees.lignes.find((l) => l.id === ligneId);
-  const prop = propositions(donnees, ligne);
-  const ancienne = donnees.series.find((s) => s.ligneId === ligneId && s.rang === rang);
-  // undefined = pas précisé (déjà noté, sinon proposé) ; null = champ vide à l'écran : refusé.
-  const retenues = {
-    reps: reps !== undefined ? reps : ancienne?.reps ?? prop.reps,
-    charge: charge !== undefined ? charge : ancienne?.charge ?? prop.charge,
-  };
-  if (!positif(retenues.reps)) throw new Refus('reps', `Série ${rang} : indiquez les reps.`);
-  if (!positif(retenues.charge)) throw new Refus('charge', `Série ${rang} : indiquez une charge supérieure à 0.`);
-  return saisirSerie(donnees, { ligneId, rang, ...retenues }, contexte);
-}
-
-// « Fait » : toutes les séries de la ligne, d'un geste. « valeurs » : ce que l'écran affiche, par rang.
-export function faitLigne(donnees, ligneId, valeurs, contexte) {
-  const ligne = donnees.lignes.find((l) => l.id === ligneId);
-  if (!faitPossible(donnees, ligne)) throw new Refus('pas-de-fait', 'Pas de « Fait » sur cette ligne : notez les séries une à une.');
+  if (!positif(reps)) throw new Refus('reps', 'Indiquez les reps.');
+  if (!positif(charge)) throw new Refus('charge', 'Indiquez une charge supérieure à 0.');
+  if (saisi(rpe) && !rpeValide(rpe)) throw new Refus('rpe', 'RPE : de 1 à 10, par demi-points.');
   let suite = donnees;
-  for (const rang of rangsDe(donnees, ligne).filter((r) => r <= ligne.seriesPrevues)) {
-    suite = validerSerie(suite, { ligneId, rang, ...valeurs?.[rang] }, contexte);
+  for (let rang = 1; rang <= Math.max(1, ligne.seriesPrevues ?? 1); rang += 1) {
+    suite = saisirSerie(suite, { ligneId, rang, reps, charge, rpe: saisi(rpe) ? rpe : null }, contexte);
   }
   return suite;
 }
@@ -97,3 +108,10 @@ export function faitLigne(donnees, ligneId, valeurs, contexte) {
 // « Défaire » : efface toutes les séries notées d'une ligne.
 export const defaireLigne = (donnees, ligneId) =>
   ({ ...donnees, series: donnees.series.filter((s) => s.ligneId !== ligneId) });
+
+// Type d'exercice affiché en pastille : compétition, variante (force qui n'est pas la compétition) ou accessoire.
+export function typeExercice(donnees, exerciceId) {
+  const exercice = exerciceDe(donnees, exerciceId);
+  if (exercice.estCompetition) return 'Compétition';
+  return estForce(exercice) ? 'Variante' : 'Accessoire';
+}

@@ -20,3 +20,6 @@ export function detailSuggestion({ exercice, ligne, tableauRPE, unRM }) {
 }
 
 export const suggestionPoids = (contexte) => detailSuggestion(contexte)?.kg ?? null;
+
+// Hausse de charge par semaine, pour toutes les lignes, tant que la ligne n'a pas la sienne (0 = poids fixe).
+export const HAUSSE_PAR_DEFAUT = 2.5;

@@ -119,7 +119,7 @@ test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dép
       ['#/accueil', 'true', '', true, false],
       ['#/blocs/nouveau', '!!document.querySelector("#contenu-blocs form")', '', false, true],
       ['#/historique', 'true', '', false, true],
-      ['#/seance', 'true', '', false, true],
+      ['#/seance', 'true', '', true, true], // « + » grisé : l'ajout d'exercice vient au 6b-2
       ['#/edition', 'true', '', false, true],
       ['#/stats', 'true', '', false, false],
       ['#/exercices', liste, '', false, true],
@@ -256,55 +256,68 @@ test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dép
     await titre('Séance 1');
     await attendre('document.querySelector("#contenu-edition")?.textContent.includes("3 × 4 · RPE 7 · 77,5 kg")');
 
-    // Écran de séance (US-37, US-39) : proposé, « Fait », « Défaire », champ modifié, « Rétablir », coche.
+    // Écran de séance (US-37, US-39) : tout est proposé, « Fait » enregistre la ligne, un second toucher la défait.
     const adresseEdition = await js('location.hash');
     const idSeance = adresseEdition.split('/').pop();
-    const series = () => js("import('./app/donnees.js').then(async (m) => (await m.depot.lire()).series.map((x) => [x.rang, x.reps, x.charge]))");
-    const dansSeance = (texte) => `[...document.querySelectorAll('#contenu-seance button, #contenu-seance a')]
-      .find((b) => b.textContent === ${JSON.stringify(texte)} || b.getAttribute('aria-label') === ${JSON.stringify(texte)})`;
-    const champSeance = (aria) => `document.querySelector('#contenu-seance input[aria-label="${aria}"]')`;
+    const series = () => js("import('./app/donnees.js').then(async (m) => (await m.depot.lire()).series.map((x) => [x.rang, x.reps, x.charge, x.rpe ?? null]))");
+    const champSeance = (libelle) => `document.querySelector('#contenu-seance input[aria-label$=": ${libelle}"]')`;
+    const faitSeance = 'document.querySelector("#contenu-seance .fait")';
+    const taper = (libelle, valeur) => js(`{ const c = ${champSeance(libelle)}; c.value = '${valeur}';
+      c.dispatchEvent(new Event('input')); c.dispatchEvent(new Event('change')); }`);
+    const classes = (libelle) => js(`[...${champSeance(libelle)}.classList].filter((c) => ['saisi', 'modifie', 'a-completer'].includes(c)).join(' ')`);
     await js(`location.hash = '#/seance/${idSeance}'`);
-    await titre('Séance 1');
-    await attendre('document.querySelectorAll("#contenu-seance .serie input").length === 6');
-    assert.ok(await js(`${champSeance('Série 1, reps')}.classList.contains('propose')`));
-    assert.equal(await js(`${champSeance('Série 2, charge en kg')}.value`), '77,5');
+    await titre('Bloc inventé · Semaine\u00a01');
+    await attendre('document.querySelectorAll("#contenu-seance input.valeur").length === 3');
+    assert.deepEqual(await js('[...document.querySelectorAll("#contenu-seance input.valeur")].map((c) => c.value)'), ['77,5', '4', '7']);
+    assert.equal(await js('[...document.querySelectorAll("#contenu-seance .colonnes span")].map((e) => e.textContent).join("|")'), '|kg|reps|RPE|');
+    assert.deepEqual(await js('[...document.querySelectorAll("#onglets a")].map((a) => [a.textContent.replace(/\u00a0/g, " "), a.getAttribute("aria-current")])'), [['Séance 1', 'page']]);
+    assert.equal(await js('document.getElementById("onglets").hidden'), false);
+    assert.deepEqual(await js('[document.getElementById("plus").hidden, document.getElementById("plus").disabled]'), [false, true]);
     assert.deepEqual(await series(), []); // rien n'est enregistré à l'ouverture
     assert.equal(await js('document.querySelector("nav a[aria-current]").textContent'), 'Accueil');
+    assert.equal(await js(`${faitSeance}.getBoundingClientRect().height === ${champSeance('kg')}.getBoundingClientRect().height`), true);
     await verifierEcran('écran de séance');
-    await js(`${dansSeance('Fait')}.click()`);
-    await attendre('!!document.querySelector("#contenu-seance .fait .badge")');
-    assert.deepEqual(await series(), [[1, 4, 77.5], [2, 4, 77.5], [3, 4, 77.5]]);
-    await attendre('document.querySelector("#contenu-seance").textContent.includes("0,93 t")');
+    await js(`${faitSeance}.click()`);
+    await attendre(`${faitSeance}.classList.contains('fini')`);
+    assert.deepEqual(await series(), [[1, 4, 77.5, 7], [2, 4, 77.5, 7], [3, 4, 77.5, 7]]);
+    assert.equal(await classes('kg'), 'saisi');
+    await attendre('!!document.querySelector("#onglets a.termine")');
     await verifierEcran('écran de séance, fait');
-    await js(`${dansSeance('Défaire')}.click()`);
-    await js(`${dansSeance('Défaire')}.click()`);
-    await attendre('!document.querySelector("#contenu-seance .fait")');
+    // Un second toucher défait la ligne ; les valeurs restent affichées.
+    await js(`${faitSeance}.click()`);
+    await attendre(`!${faitSeance}.classList.contains('fini')`);
     assert.deepEqual(await series(), []);
-    // Un champ modifié : contour plein, rappel du prévu avec « Rétablir » ; la valeur est enregistrée seule.
-    await js(`{ const c = ${champSeance('Série 1, reps')}; c.value = '3'; c.dispatchEvent(new Event('input')); c.dispatchEvent(new Event('change')); }`);
-    assert.ok(await js(`${champSeance('Série 1, reps')}.classList.contains('modifie')`));
-    await attendre('document.querySelectorAll("#contenu-seance .rappel:not([hidden])").length === 1');
-    await attendre('(async () => (await import("./app/donnees.js").then((m) => m.depot.lire())).series.length === 1)()');
-    assert.deepEqual(await series(), [[1, 3, null]]);
-    await verifierEcran('écran de séance, champ modifié');
-    await js(`${dansSeance('Rétablir')}.click()`);
-    await attendre(`${champSeance('Série 1, reps')}.value === '4' && ${champSeance('Série 1, reps')}.classList.contains('propose')`);
+    assert.equal(await js(`${champSeance('kg')}.value`), '77,5');
+    assert.equal(await classes('kg'), '');
+    // Une valeur changée : contour plein foncé, rien n'est enregistré avant « Fait ». RPE réalisé : à saisir avec le reste.
+    await taper('kg', '80');
+    await taper('RPE', '8');
+    assert.equal(await classes('kg'), 'modifie');
     assert.deepEqual(await series(), []);
-    // La coche d'une série, puis une seconde fois pour l'effacer.
-    await js(`${dansSeance('Valider la série 1')}.click()`);
-    await attendre(`!!(${dansSeance('Série 1 faite : toucher pour effacer')})`);
-    assert.deepEqual(await series(), [[1, 4, 77.5]]);
-    await js(`${dansSeance('Série 1 faite : toucher pour effacer')}.click()`);
-    await attendre(`!!(${dansSeance('Valider la série 1')})`);
+    await verifierEcran('écran de séance, valeur modifiée');
+    await js(`${faitSeance}.click()`);
+    await attendre(`${faitSeance}.classList.contains('fini')`);
+    assert.deepEqual(await series(), [[1, 4, 80, 8], [2, 4, 80, 8], [3, 4, 80, 8]]);
+    // Une ligne faite et corrigée : enregistrée en quittant le champ, pour toutes ses séries.
+    await taper('reps', '5');
+    await attendre('(async () => (await import("./app/donnees.js").then((m) => m.depot.lire())).series.every((x) => x.reps === 5))()');
+    assert.deepEqual(await series(), [[1, 5, 80, 8], [2, 5, 80, 8], [3, 5, 80, 8]]);
+    // Reps vides sur une ligne faite : refusé, champ « à compléter », rien n'est changé.
+    await taper('reps', '');
+    await attendre('[...document.querySelectorAll("#contenu-seance .erreur")].some((e) => e.textContent.includes("reps"))');
+    assert.equal(await classes('reps'), 'a-completer');
+    assert.deepEqual(await series(), [[1, 5, 80, 8], [2, 5, 80, 8], [3, 5, 80, 8]]);
+    await js(`${faitSeance}.click()`);
+    await attendre(`!${faitSeance}.classList.contains('fini')`);
     assert.deepEqual(await series(), []);
-    // Un champ vidé : la coche est refusée, le champ passe en « à compléter ».
-    await js(`{ const c = ${champSeance('Série 2, charge en kg')}; c.value = ''; c.dispatchEvent(new Event('input')); }`);
-    await js(`${dansSeance('Valider la série 2')}.click()`);
-    await attendre('[...document.querySelectorAll("#contenu-seance .erreur")].some((e) => e.textContent.includes("Série 2"))');
-    assert.ok(await js(`${champSeance('Série 2, charge en kg')}.classList.contains('a-completer')`));
-    assert.deepEqual(await series(), []);
+    // « Fait » avec une charge vidée : inactif tant qu'il manque la charge.
+    await taper('reps', '4');
+    await taper('kg', '');
+    assert.equal(await js(`${faitSeance}.disabled`), true);
+    await taper('kg', '77,5');
+    assert.equal(await js(`${faitSeance}.disabled`), false);
     // Le menu « ⋯ » : Modifier le prévu, Supprimer (Descendre seulement s'il y a un exercice dessous).
-    await js(`document.querySelector('#contenu-seance .tete-carte .icone').click()`);
+    await js(`document.querySelector('#contenu-seance .titre-exo .icone').click()`);
     assert.deepEqual(await js(`[...document.querySelectorAll('#contenu-seance .menu-ligne > *')].map((e) => e.textContent.split('Supprimer')[0] || 'Supprimer')`),
       ['Modifier le prévu', 'Supprimer']);
     await verifierEcran('écran de séance, menu');
@@ -319,7 +332,7 @@ test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dép
     await titre('Bloc inventé');
     await toucher('blocs', 'Créer les semaines 2 à 4');
     await toucher('blocs', 'Créer');
-    await attendre('document.querySelector("#contenu-blocs").textContent.includes("Bloc : 4,08 t")');
+    await attendre('document.querySelector("#contenu-blocs").textContent.includes("Bloc : 3,90 t")');
     await toucher('blocs', 'S4');
     await attendre('document.querySelector("#contenu-blocs").textContent.includes("RPE 8,5")');
     // Régénérer (US-35) : seulement depuis la semaine 1, avec le décompte annoncé avant de valider.
@@ -331,7 +344,7 @@ test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dép
     await verifierEcran('régénérer');
     await toucher('blocs', 'Régénérer');
     await attendre('!document.querySelector("#contenu-blocs .encadre")');
-    await attendre('document.querySelector("#contenu-blocs").textContent.includes("Bloc : 4,08 t")');
+    await attendre('document.querySelector("#contenu-blocs").textContent.includes("Bloc : 3,90 t")');
     await toucher('blocs', 'Supprimer le bloc');
     await verifierEcran('bloc');
     await toucher('blocs', 'Ne rien faire');

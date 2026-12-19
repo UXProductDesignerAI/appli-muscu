@@ -1,18 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fabrique, tableauFactice, unRMInventes } from './fabrique.js';
+import { fabrique } from './fabrique.js';
 import { genererSemaines, planSuppression, appliquerSuppression, copierBloc } from '../calcul/blocs.js';
 
 const generer = (f, n = 4) =>
-  genererSemaines(f.donnees, 'b1', n, { tableauRPE: tableauFactice(), unRM: unRMInventes, nouvelId: f.nouvelId });
+  genererSemaines(f.donnees, 'b1', n, { nouvelId: f.nouvelId });
 
-test('Les semaines 2 à 4 montent le RPE de 0,5 par semaine et recalculent les kilos de force', () => {
+test('Les semaines 2 à 4 montent le RPE de 0,5 par semaine et la charge de 2,5 kg par semaine', () => {
   const f = fabrique();
-  f.ligne(f.seance(), 'squat', { repsMin: 4, repsMax: 4 });
+  f.ligne(f.seance(), 'squat', { repsMin: 4, repsMax: 4, chargeCible: 80 });
   const { seances, lignes } = generer(f);
   assert.deepEqual(seances.map((s) => s.semaine), [2, 3, 4]);
   assert.deepEqual(lignes.map((l) => l.rpe), [7.5, 8, 8.5]);
-  assert.deepEqual(lignes.map((l) => l.chargeCible), [82.5, 87.5, 92.5]);
+  assert.deepEqual(lignes.map((l) => l.chargeCible), [82.5, 85, 87.5]);
+});
+
+test('La hausse de 2,5 kg vaut pour tous les exercices, accessoires compris ; elle se règle par ligne (0 = poids fixe)', () => {
+  const f = fabrique();
+  const s = f.seance();
+  f.ligne(s, 'curl', { chargeCible: 20 });
+  f.ligne(s, 'couche', { chargeCible: 90, pasCharge: 1.25 });
+  f.ligne(s, 'terre', { chargeCible: 140, pasCharge: 0 });
+  const { lignes } = generer(f, 3);
+  const de = (id) => lignes.filter((l) => l.exerciceId === id).map((l) => l.chargeCible);
+  assert.deepEqual([de('curl'), de('couche'), de('terre')], [[22.5, 25], [91.25, 92.5], [140, 140]]);
 });
 
 test('La hausse de RPE se règle ligne par ligne et le RPE s’arrête à 10, même sur 6 semaines', () => {
@@ -21,7 +32,7 @@ test('La hausse de RPE se règle ligne par ligne et le RPE s’arrête à 10, m�
   assert.deepEqual(generer(f, 6).lignes.map((l) => l.rpe), [8, 9, 10, 10, 10]);
 });
 
-test('Un accessoire garde sa charge, seul son RPE monte', () => {
+test('Sans charge en semaine 1, rien à faire monter : seul le RPE monte', () => {
   const f = fabrique();
   f.ligne(f.seance(), 'curl', { chargeCible: null });
   const [ligne] = generer(f, 2).lignes;
@@ -29,10 +40,12 @@ test('Un accessoire garde sa charge, seul son RPE monte', () => {
   assert.equal(ligne.chargeCible, null);
 });
 
-test('Une ligne de force à fourchette n’a pas de charge calculée les semaines suivantes', () => {
+test('Un ancien bloc à fourchette de charge : seule la charge basse monte, la borne haute n\'est pas recopiée', () => {
   const f = fabrique();
-  f.ligne(f.seance(), 'squat', { repsMin: 4, repsMax: 6 });
-  assert.equal(generer(f, 2).lignes[0].chargeCible, null);
+  f.ligne(f.seance(), 'squat', { chargeCible: 87.5, chargeCibleMax: 92.5, pasCharge: 2.5, chargeManuelle: true });
+  const { lignes } = generer(f, 3);
+  assert.deepEqual(lignes.map((l) => l.chargeCible), [90, 92.5]);
+  assert.ok(lignes.every((l) => !('chargeCibleMax' in l) && !('chargeManuelle' in l)));
 });
 
 test('La génération n’écrase pas une semaine existante et ne touche jamais une saisie', () => {
