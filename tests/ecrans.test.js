@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, extname } from 'node:path';
 import { racine } from '../outils/empreinte.js';
@@ -218,6 +218,11 @@ test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dép
       for (const largeur of [375, 320]) {
         await taille(largeur);
         assert.deepEqual((await js(MESURE)).defauts, [], `${nom} (${largeur})`);
+        // CAPTURES=/un/dossier : une image par écran vérifié, pour les regarder à la main.
+        if (process.env.CAPTURES) {
+          const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
+          writeFileSync(join(process.env.CAPTURES, `${nom.replace(/[^\wé]+/g, '-')}-${largeur}.png`), Buffer.from(data, 'base64'));
+        }
       }
     };
     const titre = (texte) => attendre(`document.getElementById('titre').textContent === ${JSON.stringify(texte)}`);
@@ -250,6 +255,63 @@ test('Sur chaque écran : zones tactiles de 44 px, textes de 13 px, rien ne dép
     await js('document.querySelector("#contenu-edition form").requestSubmit()');
     await titre('Séance 1');
     await attendre('document.querySelector("#contenu-edition")?.textContent.includes("3 × 4 · RPE 7 · 77,5 kg")');
+
+    // Écran de séance (US-37, US-39) : proposé, « Fait », « Défaire », champ modifié, « Rétablir », coche.
+    const adresseEdition = await js('location.hash');
+    const idSeance = adresseEdition.split('/').pop();
+    const series = () => js("import('./app/donnees.js').then(async (m) => (await m.depot.lire()).series.map((x) => [x.rang, x.reps, x.charge]))");
+    const dansSeance = (texte) => `[...document.querySelectorAll('#contenu-seance button, #contenu-seance a')]
+      .find((b) => b.textContent === ${JSON.stringify(texte)} || b.getAttribute('aria-label') === ${JSON.stringify(texte)})`;
+    const champSeance = (aria) => `document.querySelector('#contenu-seance input[aria-label="${aria}"]')`;
+    await js(`location.hash = '#/seance/${idSeance}'`);
+    await titre('Séance 1');
+    await attendre('document.querySelectorAll("#contenu-seance .serie input").length === 6');
+    assert.ok(await js(`${champSeance('Série 1, reps')}.classList.contains('propose')`));
+    assert.equal(await js(`${champSeance('Série 2, charge en kg')}.value`), '77,5');
+    assert.deepEqual(await series(), []); // rien n'est enregistré à l'ouverture
+    assert.equal(await js('document.querySelector("nav a[aria-current]").textContent'), 'Accueil');
+    await verifierEcran('écran de séance');
+    await js(`${dansSeance('Fait')}.click()`);
+    await attendre('!!document.querySelector("#contenu-seance .fait .badge")');
+    assert.deepEqual(await series(), [[1, 4, 77.5], [2, 4, 77.5], [3, 4, 77.5]]);
+    await attendre('document.querySelector("#contenu-seance").textContent.includes("0,93 t")');
+    await verifierEcran('écran de séance, fait');
+    await js(`${dansSeance('Défaire')}.click()`);
+    await js(`${dansSeance('Défaire')}.click()`);
+    await attendre('!document.querySelector("#contenu-seance .fait")');
+    assert.deepEqual(await series(), []);
+    // Un champ modifié : contour plein, rappel du prévu avec « Rétablir » ; la valeur est enregistrée seule.
+    await js(`{ const c = ${champSeance('Série 1, reps')}; c.value = '3'; c.dispatchEvent(new Event('input')); c.dispatchEvent(new Event('change')); }`);
+    assert.ok(await js(`${champSeance('Série 1, reps')}.classList.contains('modifie')`));
+    await attendre('document.querySelectorAll("#contenu-seance .rappel:not([hidden])").length === 1');
+    await attendre('(async () => (await import("./app/donnees.js").then((m) => m.depot.lire())).series.length === 1)()');
+    assert.deepEqual(await series(), [[1, 3, null]]);
+    await verifierEcran('écran de séance, champ modifié');
+    await js(`${dansSeance('Rétablir')}.click()`);
+    await attendre(`${champSeance('Série 1, reps')}.value === '4' && ${champSeance('Série 1, reps')}.classList.contains('propose')`);
+    assert.deepEqual(await series(), []);
+    // La coche d'une série, puis une seconde fois pour l'effacer.
+    await js(`${dansSeance('Valider la série 1')}.click()`);
+    await attendre(`!!(${dansSeance('Série 1 faite : toucher pour effacer')})`);
+    assert.deepEqual(await series(), [[1, 4, 77.5]]);
+    await js(`${dansSeance('Série 1 faite : toucher pour effacer')}.click()`);
+    await attendre(`!!(${dansSeance('Valider la série 1')})`);
+    assert.deepEqual(await series(), []);
+    // Un champ vidé : la coche est refusée, le champ passe en « à compléter ».
+    await js(`{ const c = ${champSeance('Série 2, charge en kg')}; c.value = ''; c.dispatchEvent(new Event('input')); }`);
+    await js(`${dansSeance('Valider la série 2')}.click()`);
+    await attendre('[...document.querySelectorAll("#contenu-seance .erreur")].some((e) => e.textContent.includes("Série 2"))');
+    assert.ok(await js(`${champSeance('Série 2, charge en kg')}.classList.contains('a-completer')`));
+    assert.deepEqual(await series(), []);
+    // Le menu « ⋯ » : Modifier le prévu, Supprimer (Descendre seulement s'il y a un exercice dessous).
+    await js(`document.querySelector('#contenu-seance .tete-carte .icone').click()`);
+    assert.deepEqual(await js(`[...document.querySelectorAll('#contenu-seance .menu-ligne > *')].map((e) => e.textContent.split('Supprimer')[0] || 'Supprimer')`),
+      ['Modifier le prévu', 'Supprimer']);
+    await verifierEcran('écran de séance, menu');
+    // Retour à l'édition par l'historique, pour que la suite du parcours retrouve ses pas.
+    await js('history.back()');
+    await attendre(`location.hash === ${JSON.stringify(adresseEdition)}`);
+    await titre('Séance 1');
     await toucher('edition', 'Supprimer');
     await verifierEcran('séance');
     await toucher('edition', 'Ne rien faire');

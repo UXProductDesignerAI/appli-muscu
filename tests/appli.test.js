@@ -131,7 +131,7 @@ test('Les huit écrans existent et sont tous accessibles depuis l\'accueil.', ()
   assert.match(accueil, /href: '#\/historique'/);
   assert.match(accueil, /adresseBloc\(bloc\.id\)/);
   assert.match(accueil, /adresseSeance\(seance\.id\)/);
-  sections.accueil.push('historique', 'blocs', 'edition');
+  sections.accueil.push('historique', 'blocs', 'edition', 'seance');
   // Le « + » ouvre la feuille : « Nouveau bloc ».
   sections.accueil.push(...liens(page.match(/<dialog id="feuille"[\s\S]*?<\/dialog>/)[0]));
   assert.doesNotMatch(page, /id="profil"/); // plus d'icône de profil : c'est un onglet
@@ -165,7 +165,7 @@ test('Les couleurs du thème ont un contraste suffisant.', () => {
   // Les textes.
   exiger(4.5, [
     ['texte', 'fond'], ['texte', 'carte'], ['texte', 'puce'], ['texte', 'onglet-actif'], ['texte', 'champ'],
-    ['texte', 'a-completer'], ['texte', 'jauge-vide'], ['discret', 'fond'], ['discret', 'carte'],
+    ['texte', 'a-completer'], ['texte', 'jauge-vide'], ['discret', 'champ'], ['discret', 'fond'], ['discret', 'carte'],
     ['discret', 'jauge-vide'], ['sur-principal', 'principal'], ['sur-fort', 'fort'], ['sur-vert', 'vert-clair'],
   ]);
   // Les éléments d'interface : « + » et son icône, bords de champs, jauge, sélection, contour de focus.

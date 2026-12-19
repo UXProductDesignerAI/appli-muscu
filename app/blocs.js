@@ -20,20 +20,20 @@ const adresseSeance = (id) => `#/edition/${encodeURIComponent(id)}`;
 
 const aller = (adresse) => { location.hash = adresse; };
 // L'adresse prend la place de l'actuelle : « retour » ne revient ni sur un formulaire ni sur du supprimé.
-function remplacer(adresse) {
+export function remplacer(adresse) {
   history.replaceState(history.state, '', adresse);
   dispatchEvent(new HashChangeEvent('hashchange'));
 }
 
-const bouton = (texte, onclick, classe = '') =>
+export const bouton = (texte, onclick, classe = '') =>
   el('button', { type: 'button', class: `bouton ${classe}`.trim(), onclick }, texte);
 const lien = (texte, href, classe = '') => el('a', { class: `bouton ${classe}`.trim(), href }, texte);
-const zoneErreur = () => el('p', { class: 'erreur', role: 'alert' });
-const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+export const zoneErreur = () => el('p', { class: 'erreur', role: 'alert' });
+export const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 
 // Exécute une écriture puis la suite ; un refus s'affiche, rien n'est changé.
 let occupe = false; // un double toucher ne doit pas créer deux lignes
-async function ecrire(erreur, modification, suite) {
+export async function ecrire(erreur, modification, suite) {
   if (occupe) return;
   occupe = true;
   erreur.textContent = '';
@@ -48,7 +48,7 @@ async function ecrire(erreur, modification, suite) {
 }
 
 // Un bouton qui demande confirmation dans la page. « preparer » rend le texte et les choix.
-function avecConfirmation(libelle, preparer) {
+export function avecConfirmation(libelle, preparer) {
   const zone = el('div');
   const erreur = zoneErreur();
   const proposer = () => {
@@ -75,7 +75,7 @@ function avecConfirmation(libelle, preparer) {
 }
 
 const repsTexte = (l) => (l.repsMin === l.repsMax ? `${l.repsMin}` : `${l.repsMin}-${l.repsMax}`);
-const resumeLigne = (l) => [
+export const resumeLigne = (l) => [
   `${l.seriesPrevues} × ${repsTexte(l)}`,
   saisi(l.rpe) && `RPE ${nombreFr(l.rpe)}`,
   saisi(l.chargeCible)
@@ -229,12 +229,10 @@ function vueBloc(donnees, bloc, rafraichir) {
 
 // ---------- Une séance : ses lignes ----------
 
-function carteLigne(donnees, seance, ligne, rang, total, rafraichir) {
+// Le bouton « Supprimer » d'une ligne, avec la suppression étendue aux semaines suivantes (US-11).
+export function suppressionLigne(donnees, ligne, rafraichir) {
   const exercice = exerciceDe(donnees, ligne.exerciceId);
-  const erreur = zoneErreur();
-  const deplacer = (sens) => ecrire(erreur, (d) => deplacerLigne(d, ligne.id, sens), () => rafraichir());
-
-  const suppression = avecConfirmation('Supprimer', (err) => {
+  return avecConfirmation('Supprimer', (err) => {
     const plan = planSuppression(donnees, ligne.id);
     const appliquer = (p) => () => ecrire(err, (d) => appliquerSuppression(d, p), () => rafraichir());
     const ici = plan.aRetirer.includes(ligne.id);
@@ -250,6 +248,13 @@ function carteLigne(donnees, seance, ligne, rang, total, rafraichir) {
       ].filter(Boolean),
     };
   });
+}
+
+function carteLigne(donnees, seance, ligne, rang, total, rafraichir) {
+  const exercice = exerciceDe(donnees, ligne.exerciceId);
+  const erreur = zoneErreur();
+  const deplacer = (sens) => ecrire(erreur, (d) => deplacerLigne(d, ligne.id, sens), () => rafraichir());
+  const suppression = suppressionLigne(donnees, ligne, rafraichir);
 
   return el('li', { class: 'carte' },
     el('h2', {}, exercice.nom),

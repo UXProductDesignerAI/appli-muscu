@@ -13,7 +13,7 @@ import { jourLocal } from '../calcul/commun.js';
 const semaineVue = new Map(); // bloc -> semaine affichée sur l'accueil
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 const adresseBloc = (id) => `#/blocs/${encodeURIComponent(id)}`;
-const adresseSeance = (id) => `#/edition/${encodeURIComponent(id)}`;
+const adresseSeance = (id) => `#/seance/${encodeURIComponent(id)}`; // l'écran de saisie (US-39)
 
 const barre = (valeur, max, libelle) =>
   el('progress', { value: valeur, max: Math.max(max, 1), 'aria-label': libelle });

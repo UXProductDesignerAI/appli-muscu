@@ -16,7 +16,7 @@ export function afficherEntete(nom, sousPage) {
   const fiche = nom === 'exercices' && sousPage !== '' && sousPage !== 'nouveau';
   // Adresse de repli du retour, quand il n'y a pas d'écran précédent.
   let parent = sousPage ? nom : ecran.parent;
-  if (nom === 'blocs') parent = ecran.parent;
+  if (nom === 'blocs' || nom === 'seance') parent = ecran.parent;
   if (nom === 'edition' && sousPage) parent = sousPage.includes('/') ? `edition/${sousPage.split('/')[0]}` : ecran.parent;
   const retour = element('retour');
   retour.hidden = !parent;

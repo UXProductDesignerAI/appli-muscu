@@ -239,6 +239,29 @@ progress::-moz-progress-bar { background: var(--jauge-pleine); border-radius: va
 .liste .carte h2 { margin-top: 0; }
 .estimation p { margin-bottom: var(--e2); }
 
+/* Écran de séance : séries en grille (rang, reps, charge, coche). */
+.exercice h2 { margin: 0; }
+.serie { display: grid; grid-template-columns: var(--e5) 1fr 1fr var(--tactile); align-items: center; gap: var(--e2); margin-bottom: var(--e2); }
+.tete-serie { color: var(--discret); font-size: var(--secondaire); line-height: var(--ligne-secondaire); margin-bottom: var(--e1); }
+.rang { text-align: center; color: var(--discret); }
+input.propose { border: var(--trait-moyen) dashed var(--bord-champ); color: var(--discret); }
+input.modifie { border: var(--trait-moyen) solid var(--principal); }
+input.a-completer { background: var(--a-completer); }
+.rappel { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: var(--e2); }
+.bouton.petit { width: auto; min-height: var(--tactile); padding: var(--e1) var(--e3); }
+.coche {
+  display: flex; align-items: center; justify-content: center;
+  width: var(--tactile); height: var(--tactile); padding: 0;
+  border: var(--trait-fin) solid var(--bord-champ); border-radius: var(--rayon-champ);
+  background: var(--champ); color: var(--sur-vert);
+}
+.coche svg { visibility: hidden; }
+.coche.faite { background: var(--vert-clair); }
+.coche.faite svg { visibility: visible; }
+.menu-ligne { display: flex; flex-direction: column; gap: var(--e2); margin-bottom: var(--e3); }
+.fait { display: flex; align-items: center; justify-content: space-between; gap: var(--e3); }
+.fait .bouton { width: auto; }
+
 /* Barre du bas */
 nav {
   display: flex;

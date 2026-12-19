@@ -4,6 +4,7 @@ import { el, messageDe } from './dom.js';
 import { ecranExercices } from './exercices.js';
 import { ecranBlocs, ecranEdition } from './blocs.js';
 import { ecranAccueil } from './accueil.js';
+import { ecranSeance } from './seance.js';
 import { ecranStats } from './stats.js';
 import { ecranReglages } from './reglages.js';
 import { afficherEntete, installerEntete, titrer } from './entete.js';
@@ -15,6 +16,7 @@ let profondeur = history.state?.profondeur ?? 0;
 // Les écrans construits à partir des données. Les autres sont encore « À venir ».
 const CONTENUS = {
   accueil: () => ecranAccueil(() => remplir('accueil', '')),
+  seance: (sousPage) => ecranSeance(sousPage, () => remplir('seance', sousPage)),
   stats: () => ecranStats(),
   exercices: (sousPage) => ecranExercices(sousPage),
   blocs: (sousPage) => ecranBlocs(sousPage, () => remplir('blocs', sousPage)),
