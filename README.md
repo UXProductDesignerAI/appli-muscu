@@ -8,7 +8,7 @@ https://uxproductdesignerai.github.io/appli-muscu/
 
 Rien à installer, elle s'ouvre dans le navigateur.
 
-<img width="300" alt="Écran de l'application de suivi d'entraînement" src="https://github.com/user-attachments/assets/84af66ca-d373-4a2b-8367-50a8e04ae32c">
+<img width="563" height="1218" alt="Muscu app" src="https://github.com/user-attachments/assets/9a879e85-1865-444a-a8fa-4979512c2c93" />
 
 ## À venir
 
